@@ -879,7 +879,7 @@ mod tests {
         assert_eq!(plan_cadence("locks"), PlanCadence::Configured, "unknown before the first acknowledgement");
         let ack: Ack = serde_json::from_str(
             r#"{"committed":true,"outcome":{"accepted":1,"duplicates":0,"conflicts":0,"rejected":0},
-                "limits":{"max_statements_per_batch":200,"min_interval_s":{"locks":120,"statements":300},"categories_disabled":["wal"]}}"#,
+                "limits":{"min_interval_s":{"locks":120,"statements":300},"categories_disabled":["wal"]}}"#,
         )
         .unwrap();
         note_server_limits(ack.limits.as_ref().unwrap());

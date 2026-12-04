@@ -1,0 +1,10 @@
+.git
+.github
+target
+dist
+infrastructure/docker/certs
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.ndjson

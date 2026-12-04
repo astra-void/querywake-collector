@@ -1,0 +1,49 @@
+{
+ "availability": [],
+ "batch_id": "b1dce1c9c5b26e31:39",
+ "capabilities_fingerprint": "674507efee7064c4",
+ "category": "wal",
+ "collected_at": "2026-11-30T07:37:25.303595Z",
+ "collection_duration_us": 7171,
+ "collector": {
+  "collector_id": "local-dev",
+  "instance_id": "b1dce1c9c5b26e31",
+  "version": "0.1.0"
+ },
+ "collector_time": "2026-11-30T07:37:25.298613Z",
+ "data": {
+  "counters": {
+   "wal_buffers_full": 0,
+   "wal_bytes": 1218308,
+   "wal_fpi": 0,
+   "wal_records": 15921,
+   "wal_sync": 2379,
+   "wal_sync_time": 597.7739999999999,
+   "wal_write": 2379,
+   "wal_write_time": 21.853999999999985
+  },
+  "interval": {
+   "end": "2026-11-30T07:37:25.303595Z",
+   "start": "2026-11-30T07:37:23.310037Z",
+   "start_basis": "previous_sample"
+  }
+ },
+ "protocol_version": {
+  "major": 1,
+  "minor": 0
+ },
+ "quality": {
+  "completeness": "complete",
+  "flags": []
+ },
+ "sequence": 39,
+ "source": {
+  "database_name": "appdb",
+  "database_oid": 16425,
+  "in_recovery": false,
+  "postmaster_start_time": "2026-11-30T07:10:20.067902Z",
+  "server_version_num": 170012,
+  "system_identifier": "7713857934262542370",
+  "target": "pg17-local"
+ }
+}

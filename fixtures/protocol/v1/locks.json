@@ -1,0 +1,42 @@
+{
+ "availability": [],
+ "batch_id": "b1dce1c9c5b26e31:44",
+ "capabilities_fingerprint": "674507efee7064c4",
+ "category": "locks",
+ "collected_at": "2026-11-30T07:37:27.298165Z",
+ "collection_duration_us": 4243,
+ "collector": {
+  "collector_id": "local-dev",
+  "instance_id": "b1dce1c9c5b26e31",
+  "version": "0.1.0"
+ },
+ "collector_time": "2026-11-30T07:37:27.297637Z",
+ "data": {
+  "sessions": [],
+  "summary": {
+   "cycles": 0,
+   "max_chain_depth": 0,
+   "root_blockers": [],
+   "unexpanded_waiters": 0,
+   "waiting_sessions": 0
+  }
+ },
+ "protocol_version": {
+  "major": 1,
+  "minor": 0
+ },
+ "quality": {
+  "completeness": "complete",
+  "flags": []
+ },
+ "sequence": 44,
+ "source": {
+  "database_name": "appdb",
+  "database_oid": 16425,
+  "in_recovery": false,
+  "postmaster_start_time": "2026-11-30T07:10:20.067902Z",
+  "server_version_num": 170012,
+  "system_identifier": "7713857934262542370",
+  "target": "pg17-local"
+ }
+}

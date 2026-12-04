@@ -1,0 +1,159 @@
+{
+  "protocol_version": {
+    "major": 1,
+    "minor": 4
+  },
+  "batch_id": "304f5c5d27b70701:6",
+  "collector": {
+    "collector_id": "phase9",
+    "instance_id": "304f5c5d27b70701",
+    "version": "0.1.0"
+  },
+  "sequence": 6,
+  "source": {
+    "target": "maintenance",
+    "system_identifier": "7714708698512454617",
+    "database_oid": 5,
+    "database_name": null,
+    "server_version_num": 170011,
+    "postmaster_start_time": "2026-12-02T14:09:53.111681Z",
+    "in_recovery": false
+  },
+  "collected_at": "2026-12-02T14:09:55.378853Z",
+  "collector_time": "2026-12-02T14:09:55.367513Z",
+  "collection_duration_us": 30245,
+  "capabilities_fingerprint": "5816f8926d4796fd",
+  "availability": [
+    {
+      "field": "relations.total_vacuum_time",
+      "reason": {
+        "reason": "not_provided_by_server"
+      }
+    },
+    {
+      "field": "relations.total_autovacuum_time",
+      "reason": {
+        "reason": "not_provided_by_server"
+      }
+    },
+    {
+      "field": "relations.total_analyze_time",
+      "reason": {
+        "reason": "not_provided_by_server"
+      }
+    },
+    {
+      "field": "relations.total_autoanalyze_time",
+      "reason": {
+        "reason": "not_provided_by_server"
+      }
+    }
+  ],
+  "quality": {
+    "completeness": "complete",
+    "flags": [
+      {
+        "flag": "first_sample"
+      }
+    ]
+  },
+  "category": "relations",
+  "data": {
+    "maintenance_context": {
+      "database_xid_age": 99,
+      "database_mxid_age": 0,
+      "xid_limit": 200000000,
+      "mxid_limit": 400000000,
+      "backend_visible": true,
+      "backend_xmin_age": null,
+      "slots_visible": true,
+      "slot_xmin_age": null,
+      "prepared_visible": true,
+      "prepared_xid_age": null,
+      "vacuum": [],
+      "analyze": []
+    },
+    "interval": null,
+    "tables": [
+      {
+        "relid": 18278,
+        "schema": null,
+        "name": null,
+        "counters": null,
+        "gauges": {
+          "maintenance": {
+            "filenode": 18278,
+            "stats_reset": null,
+            "track_counts": true,
+            "ordinary_enabled": false,
+            "reltuples": 60000.0,
+            "pages": 2223,
+            "frozen_pages": null,
+            "xid_age": 2,
+            "mxid_age": 0,
+            "xid_limit": 200000000,
+            "mxid_limit": 400000000,
+            "vacuum_base": 100,
+            "vacuum_scale": 0.0,
+            "vacuum_cap": null,
+            "insert_base": 1000,
+            "insert_scale": 0.2,
+            "analyze_base": 50,
+            "analyze_scale": 0.1
+          },
+          "n_live_tup_estimate": 60000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 18210816,
+          "last_vacuum": "2026-12-02T14:09:55.175535Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-12-02T14:09:55.211109Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": null,
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 18283,
+        "schema": null,
+        "name": null,
+        "counters": null,
+        "gauges": {
+          "maintenance": {
+            "filenode": 18283,
+            "stats_reset": null,
+            "track_counts": true,
+            "ordinary_enabled": true,
+            "reltuples": 0.0,
+            "pages": 0,
+            "frozen_pages": null,
+            "xid_age": 2,
+            "mxid_age": 0,
+            "xid_limit": 200000000,
+            "mxid_limit": 400000000,
+            "vacuum_base": 50,
+            "vacuum_scale": 0.2,
+            "vacuum_cap": null,
+            "insert_base": 1000,
+            "insert_scale": 0.2,
+            "analyze_base": 50,
+            "analyze_scale": 0.1
+          },
+          "n_live_tup_estimate": 1,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 1,
+          "n_ins_since_vacuum_estimate": 1,
+          "size_estimate_bytes": null,
+          "last_vacuum": null,
+          "last_autovacuum": null,
+          "last_analyze": null,
+          "last_autoanalyze": null,
+          "last_seq_scan": null,
+          "last_idx_scan": null
+        }
+      }
+    ],
+    "indexes": []
+  }
+}

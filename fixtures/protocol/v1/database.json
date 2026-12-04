@@ -1,0 +1,90 @@
+{
+ "availability": [
+  {
+   "field": "database.parallel_workers_to_launch",
+   "reason": {
+    "reason": "not_provided_by_server"
+   }
+  },
+  {
+   "field": "database.parallel_workers_launched",
+   "reason": {
+    "reason": "not_provided_by_server"
+   }
+  }
+ ],
+ "batch_id": "b1dce1c9c5b26e31:42",
+ "capabilities_fingerprint": "674507efee7064c4",
+ "category": "database",
+ "collected_at": "2026-11-30T07:37:25.31016Z",
+ "collection_duration_us": 13446,
+ "collector": {
+  "collector_id": "local-dev",
+  "instance_id": "b1dce1c9c5b26e31",
+  "version": "0.1.0"
+ },
+ "collector_time": "2026-11-30T07:37:25.298622Z",
+ "data": {
+  "interval": {
+   "end": "2026-11-30T07:37:25.31016Z",
+   "start": "2026-11-30T07:37:23.2988Z",
+   "start_basis": "previous_sample"
+  },
+  "rows": [
+   {
+    "counters": {
+     "active_time": 1616.1100000000006,
+     "blk_read_time": 14.810000000000002,
+     "blk_write_time": 0.492999999999995,
+     "blks_hit": 76065,
+     "blks_read": 1389,
+     "checksum_failures": null,
+     "conflicts": 0,
+     "deadlocks": 0,
+     "idle_in_transaction_time": 5499.975999999999,
+     "parallel_workers_launched": null,
+     "parallel_workers_to_launch": null,
+     "session_time": 12032.309000000001,
+     "sessions": 0,
+     "sessions_abandoned": 0,
+     "sessions_fatal": 0,
+     "sessions_killed": 0,
+     "temp_bytes": 0,
+     "temp_files": 0,
+     "tup_deleted": 0,
+     "tup_fetched": 5664,
+     "tup_inserted": 2401,
+     "tup_returned": 265362,
+     "tup_updated": 7203,
+     "xact_commit": 2422,
+     "xact_rollback": 0
+    },
+    "datid": 16425,
+    "datname": "appdb",
+    "gauges": {
+     "numbackends": 6,
+     "size_estimate_bytes": 164675584
+    },
+    "interval_override": null
+   }
+  ]
+ },
+ "protocol_version": {
+  "major": 1,
+  "minor": 0
+ },
+ "quality": {
+  "completeness": "complete",
+  "flags": []
+ },
+ "sequence": 42,
+ "source": {
+  "database_name": "appdb",
+  "database_oid": 16425,
+  "in_recovery": false,
+  "postmaster_start_time": "2026-11-30T07:10:20.067902Z",
+  "server_version_num": 170012,
+  "system_identifier": "7713857934262542370",
+  "target": "pg17-local"
+ }
+}

@@ -1,0 +1,30 @@
+# systemd unit for the Querywake collector (read-only; runs next to the
+# monitored PostgreSQL). Install:
+#   useradd --system --home /var/lib/querywake --shell /usr/sbin/nologin querywake
+#   install -d -o querywake -m 0700 /var/lib/querywake/spool
+#   install -m 0644 querywake-collector.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now querywake-collector
+# Put QUERYWAKE_DATABASE_URL in /etc/querywake/collector.env (mode 0600).
+[Unit]
+Description=Querywake PostgreSQL collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=querywake
+Group=querywake
+EnvironmentFile=/etc/querywake/collector.env
+ExecStart=/usr/local/bin/querywake collect -c /etc/querywake/collector.toml
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/querywake
+ReadOnlyPaths=/etc/querywake
+CapabilityBoundingSet=
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

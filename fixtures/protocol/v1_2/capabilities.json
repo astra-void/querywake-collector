@@ -1,0 +1,292 @@
+{
+ "availability": [],
+ "batch_id": "59ef5b8969dde230:1",
+ "capabilities_fingerprint": "6ec3ed474151916b",
+ "category": "capabilities",
+ "collected_at": "2026-12-02T05:44:19.039886Z",
+ "collection_duration_us": 22475,
+ "collector": {
+  "collector_id": "observer",
+  "instance_id": "59ef5b8969dde230",
+  "version": "0.1.0"
+ },
+ "collector_time": "2026-12-02T05:44:19.017891Z",
+ "data": {
+  "collection": {
+   "enabled": [
+    "capabilities",
+    "statements",
+    "database",
+    "relations",
+    "activity",
+    "locks",
+    "wal",
+    "io",
+    "replication",
+    "vacuum_progress"
+   ],
+   "mode": "collector"
+  },
+  "fingerprint": "6ec3ed474151916b",
+  "in_recovery": false,
+  "pg_stat_statements": {
+   "state": "ready",
+   "version": "1.11"
+  },
+  "role": {
+   "is_superuser": false,
+   "pg_monitor": true,
+   "pg_read_all_settings": true,
+   "pg_read_all_stats": true,
+   "pg_stat_scan_tables": true,
+   "session_read_only": true
+  },
+  "server_version": "17.11 (Homebrew)",
+  "server_version_num": 170011,
+  "settings": [
+   {
+    "name": "server_version_num",
+    "unit": null,
+    "value": "170011"
+   },
+   {
+    "name": "block_size",
+    "unit": null,
+    "value": "8192"
+   },
+   {
+    "name": "track_counts",
+    "unit": null,
+    "value": "on"
+   },
+   {
+    "name": "track_io_timing",
+    "unit": null,
+    "value": "off"
+   },
+   {
+    "name": "track_wal_io_timing",
+    "unit": null,
+    "value": "off"
+   },
+   {
+    "name": "track_activities",
+    "unit": null,
+    "value": "on"
+   },
+   {
+    "name": "track_activity_query_size",
+    "unit": "B",
+    "value": "1024"
+   },
+   {
+    "name": "compute_query_id",
+    "unit": null,
+    "value": "auto"
+   },
+   {
+    "name": "stats_fetch_consistency",
+    "unit": null,
+    "value": "cache"
+   },
+   {
+    "name": "shared_preload_libraries",
+    "unit": null,
+    "value": "pg_stat_statements"
+   },
+   {
+    "name": "pg_stat_statements.max",
+    "unit": null,
+    "value": "5000"
+   },
+   {
+    "name": "pg_stat_statements.track",
+    "unit": null,
+    "value": "top"
+   },
+   {
+    "name": "pg_stat_statements.track_planning",
+    "unit": null,
+    "value": "off"
+   },
+   {
+    "name": "pg_stat_statements.track_utility",
+    "unit": null,
+    "value": "on"
+   },
+   {
+    "name": "pg_stat_statements.save",
+    "unit": null,
+    "value": "on"
+   },
+   {
+    "name": "max_connections",
+    "unit": null,
+    "value": "100"
+   },
+   {
+    "name": "default_transaction_read_only",
+    "unit": null,
+    "value": "on"
+   }
+  ],
+  "sources": [
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_stat_activity"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [
+     "parallel_workers_to_launch",
+     "parallel_workers_launched"
+    ],
+    "source": "pg_stat_database"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [
+     "total_vacuum_time",
+     "total_autovacuum_time",
+     "total_analyze_time",
+     "total_autoanalyze_time"
+    ],
+    "source": "pg_stat_user_tables"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_stat_user_indexes"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_statio_user_tables"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_statio_user_indexes"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_locks"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [
+     "read_bytes",
+     "write_bytes",
+     "extend_bytes"
+    ],
+    "source": "pg_stat_io"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_stat_wal"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_stat_replication"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [
+     "max_dead_tuples",
+     "num_dead_tuples",
+     "delay_time"
+    ],
+    "source": "pg_stat_progress_vacuum"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_stat_checkpointer"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_stat_bgwriter"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [
+     "blk_read_time",
+     "blk_write_time"
+    ],
+    "source": "pg_stat_statements"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_control_system"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "pg_blocking_pids"
+   },
+   {
+    "availability": {
+     "status": "available"
+    },
+    "missing_columns": [],
+    "source": "all_sessions_visibility"
+   }
+  ]
+ },
+ "protocol_version": {
+  "major": 1,
+  "minor": 2
+ },
+ "quality": {
+  "completeness": "complete",
+  "flags": []
+ },
+ "sequence": 1,
+ "source": {
+  "database_name": null,
+  "database_oid": 5,
+  "in_recovery": false,
+  "postmaster_start_time": "2026-12-02T05:44:12.997534Z",
+  "server_version_num": 170011,
+  "system_identifier": "7714578389313327097",
+  "target": "db"
+ }
+}

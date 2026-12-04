@@ -1,0 +1,59 @@
+{
+ "availability": [],
+ "batch_id": "b1dce1c9c5b26e31:36",
+ "capabilities_fingerprint": "674507efee7064c4",
+ "category": "activity",
+ "collected_at": "2026-11-30T07:37:25.298532Z",
+ "collection_duration_us": 2870,
+ "collector": {
+  "collector_id": "local-dev",
+  "instance_id": "b1dce1c9c5b26e31",
+  "version": "0.1.0"
+ },
+ "collector_time": "2026-11-30T07:37:25.298508Z",
+ "data": {
+  "by_state": [
+   {
+    "count": 1,
+    "label": "idle"
+   },
+   {
+    "count": 3,
+    "label": "idle in transaction"
+   }
+  ],
+  "by_wait_event_type": [
+   {
+    "count": 4,
+    "label": "Client"
+   }
+  ],
+  "client_backends": 4,
+  "hidden_sessions": 0,
+  "idle_in_transaction": 3,
+  "max_backend_xmin_age_xids": null,
+  "max_connections": 200,
+  "oldest_active_query_age": null,
+  "oldest_idle_in_transaction_age": 0.286,
+  "oldest_xact_age": 2.526,
+  "waiting_on_lock": 0
+ },
+ "protocol_version": {
+  "major": 1,
+  "minor": 0
+ },
+ "quality": {
+  "completeness": "complete",
+  "flags": []
+ },
+ "sequence": 36,
+ "source": {
+  "database_name": "appdb",
+  "database_oid": 16425,
+  "in_recovery": false,
+  "postmaster_start_time": "2026-11-30T07:10:20.067902Z",
+  "server_version_num": 170012,
+  "system_identifier": "7713857934262542370",
+  "target": "pg17-local"
+ }
+}

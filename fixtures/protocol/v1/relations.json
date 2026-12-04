@@ -1,0 +1,184 @@
+{
+ "availability": [
+  {
+   "field": "relations.total_vacuum_time",
+   "reason": {
+    "reason": "not_provided_by_server"
+   }
+  },
+  {
+   "field": "relations.total_autovacuum_time",
+   "reason": {
+    "reason": "not_provided_by_server"
+   }
+  },
+  {
+   "field": "relations.total_analyze_time",
+   "reason": {
+    "reason": "not_provided_by_server"
+   }
+  },
+  {
+   "field": "relations.total_autoanalyze_time",
+   "reason": {
+    "reason": "not_provided_by_server"
+   }
+  }
+ ],
+ "batch_id": "b1dce1c9c5b26e31:33",
+ "capabilities_fingerprint": "674507efee7064c4",
+ "category": "relations",
+ "collected_at": "2026-11-30T07:37:23.301769Z",
+ "collection_duration_us": 24395,
+ "collector": {
+  "collector_id": "local-dev",
+  "instance_id": "b1dce1c9c5b26e31",
+  "version": "0.1.0"
+ },
+ "collector_time": "2026-11-30T07:37:23.29868Z",
+ "data": {
+  "indexes": [
+   {
+    "counters": {
+     "idx_blks_hit": 24301,
+     "idx_blks_read": 729,
+     "idx_scan": 5392,
+     "idx_tup_fetch": 5392,
+     "idx_tup_read": 7433
+    },
+    "indexrelid": 24675,
+    "last_idx_scan": "2026-11-30T07:37:22.848613Z",
+    "name": "pgbench_accounts_pkey",
+    "relid": 24661,
+    "schema": "public",
+    "size_estimate_bytes": 22487040
+   },
+   {
+    "counters": {
+     "idx_blks_hit": 181,
+     "idx_blks_read": 1,
+     "idx_scan": 62,
+     "idx_tup_fetch": 62,
+     "idx_tup_read": 142
+    },
+    "indexrelid": 24673,
+    "last_idx_scan": "2026-11-30T07:37:22.848613Z",
+    "name": "pgbench_tellers_pkey",
+    "relid": 24658,
+    "schema": "public",
+    "size_estimate_bytes": 16384
+   }
+  ],
+  "interval": {
+   "end": "2026-11-30T07:37:23.301769Z",
+   "start": "2026-11-30T07:37:19.642479Z",
+   "start_basis": "previous_sample"
+  },
+  "tables": [
+   {
+    "counters": {
+     "analyze_count": 0,
+     "autoanalyze_count": 1,
+     "autovacuum_count": 1,
+     "heap_blks_hit": 52522,
+     "heap_blks_read": 21364,
+     "idx_blks_hit": 24301,
+     "idx_blks_read": 729,
+     "idx_scan": 5392,
+     "idx_tup_fetch": 5392,
+     "n_tup_del": 0,
+     "n_tup_hot_upd": 664,
+     "n_tup_ins": 0,
+     "n_tup_newpage_upd": 2032,
+     "n_tup_upd": 2696,
+     "seq_scan": 0,
+     "seq_tup_read": 0,
+     "toast_blks_hit": null,
+     "toast_blks_read": null,
+     "total_analyze_time": null,
+     "total_autoanalyze_time": null,
+     "total_autovacuum_time": null,
+     "total_vacuum_time": null,
+     "vacuum_count": 0
+    },
+    "gauges": {
+     "last_analyze": "2026-11-30T07:37:14.424659Z",
+     "last_autoanalyze": "2026-11-30T07:37:22.873861Z",
+     "last_autovacuum": "2026-11-30T07:37:22.465044Z",
+     "last_idx_scan": "2026-11-30T07:37:22.848613Z",
+     "last_seq_scan": "2026-11-30T07:37:14.59488Z",
+     "last_vacuum": "2026-11-30T07:37:14.345868Z",
+     "n_dead_tup_estimate": 690,
+     "n_ins_since_vacuum_estimate": 0,
+     "n_live_tup_estimate": 999868,
+     "n_mod_since_analyze_estimate": 0,
+     "size_estimate_bytes": 134987776
+    },
+    "name": "pgbench_accounts",
+    "relid": 24661,
+    "schema": "public"
+   },
+   {
+    "counters": {
+     "analyze_count": 0,
+     "autoanalyze_count": 1,
+     "autovacuum_count": 1,
+     "heap_blks_hit": 8840,
+     "heap_blks_read": 0,
+     "idx_blks_hit": 181,
+     "idx_blks_read": 1,
+     "idx_scan": 62,
+     "idx_tup_fetch": 62,
+     "n_tup_del": 0,
+     "n_tup_hot_upd": 2578,
+     "n_tup_ins": 0,
+     "n_tup_newpage_upd": 118,
+     "n_tup_upd": 2696,
+     "seq_scan": 2634,
+     "seq_tup_read": 263400,
+     "toast_blks_hit": null,
+     "toast_blks_read": null,
+     "total_analyze_time": null,
+     "total_autoanalyze_time": null,
+     "total_autovacuum_time": null,
+     "total_vacuum_time": null,
+     "vacuum_count": 0
+    },
+    "gauges": {
+     "last_analyze": "2026-11-30T07:37:14.344356Z",
+     "last_autoanalyze": "2026-11-30T07:37:22.875777Z",
+     "last_autovacuum": "2026-11-30T07:37:22.875488Z",
+     "last_idx_scan": "2026-11-30T07:37:22.848613Z",
+     "last_seq_scan": "2026-11-30T07:37:22.848613Z",
+     "last_vacuum": "2026-11-30T07:37:14.660567Z",
+     "n_dead_tup_estimate": 0,
+     "n_ins_since_vacuum_estimate": 0,
+     "n_live_tup_estimate": 100,
+     "n_mod_since_analyze_estimate": 0,
+     "size_estimate_bytes": 49152
+    },
+    "name": "pgbench_tellers",
+    "relid": 24658,
+    "schema": "public"
+   }
+  ]
+ },
+ "protocol_version": {
+  "major": 1,
+  "minor": 0
+ },
+ "quality": {
+  "completeness": "complete",
+  "flags": []
+ },
+ "sequence": 33,
+ "source": {
+  "database_name": "appdb",
+  "database_oid": 16425,
+  "in_recovery": false,
+  "postmaster_start_time": "2026-11-30T07:10:20.067902Z",
+  "server_version_num": 170012,
+  "system_identifier": "7713857934262542370",
+  "target": "pg17-local"
+ }
+}

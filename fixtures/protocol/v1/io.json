@@ -1,0 +1,132 @@
+{
+ "availability": [
+  {
+   "field": "io.read_bytes",
+   "reason": {
+    "reason": "not_provided_by_server"
+   }
+  },
+  {
+   "field": "io.write_bytes",
+   "reason": {
+    "reason": "not_provided_by_server"
+   }
+  },
+  {
+   "field": "io.extend_bytes",
+   "reason": {
+    "reason": "not_provided_by_server"
+   }
+  }
+ ],
+ "batch_id": "b1dce1c9c5b26e31:37",
+ "capabilities_fingerprint": "674507efee7064c4",
+ "category": "io",
+ "collected_at": "2026-11-30T07:37:25.300851Z",
+ "collection_duration_us": 4539,
+ "collector": {
+  "collector_id": "local-dev",
+  "instance_id": "b1dce1c9c5b26e31",
+  "version": "0.1.0"
+ },
+ "collector_time": "2026-11-30T07:37:25.298606Z",
+ "data": {
+  "interval": {
+   "end": "2026-11-30T07:37:25.300851Z",
+   "start": "2026-11-30T07:37:23.306385Z",
+   "start_basis": "previous_sample"
+  },
+  "rows": [
+   {
+    "backend_type": "client backend",
+    "context": "bulkread",
+    "counters": {
+     "evictions": 0,
+     "extend_bytes": null,
+     "extend_time": null,
+     "extends": null,
+     "fsync_time": null,
+     "fsyncs": null,
+     "hits": 0,
+     "read_bytes": null,
+     "read_time": 0.0,
+     "reads": 0,
+     "reuses": 0,
+     "write_bytes": null,
+     "write_time": 0.0,
+     "writeback_time": 0.0,
+     "writebacks": 0,
+     "writes": 0
+    },
+    "object": "relation",
+    "op_bytes": 8192
+   },
+   {
+    "backend_type": "client backend",
+    "context": "bulkwrite",
+    "counters": {
+     "evictions": 0,
+     "extend_bytes": null,
+     "extend_time": 0.0,
+     "extends": 0,
+     "fsync_time": null,
+     "fsyncs": null,
+     "hits": 0,
+     "read_bytes": null,
+     "read_time": 0.0,
+     "reads": 0,
+     "reuses": 0,
+     "write_bytes": null,
+     "write_time": 0.0,
+     "writeback_time": 0.0,
+     "writebacks": 0,
+     "writes": 0
+    },
+    "object": "relation",
+    "op_bytes": 8192
+   },
+   {
+    "backend_type": "client backend",
+    "context": "normal",
+    "counters": {
+     "evictions": 0,
+     "extend_bytes": null,
+     "extend_time": 0.5,
+     "extends": 18,
+     "fsync_time": 0.0,
+     "fsyncs": 0,
+     "hits": 76129,
+     "read_bytes": null,
+     "read_time": 15.468000000000004,
+     "reads": 1389,
+     "reuses": null,
+     "write_bytes": null,
+     "write_time": 0.0,
+     "writeback_time": 0.0,
+     "writebacks": 0,
+     "writes": 0
+    },
+    "object": "relation",
+    "op_bytes": 8192
+   }
+  ]
+ },
+ "protocol_version": {
+  "major": 1,
+  "minor": 0
+ },
+ "quality": {
+  "completeness": "complete",
+  "flags": []
+ },
+ "sequence": 37,
+ "source": {
+  "database_name": "appdb",
+  "database_oid": 16425,
+  "in_recovery": false,
+  "postmaster_start_time": "2026-11-30T07:10:20.067902Z",
+  "server_version_num": 170012,
+  "system_identifier": "7713857934262542370",
+  "target": "pg17-local"
+ }
+}

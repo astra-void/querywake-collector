@@ -1,0 +1,207 @@
+{
+ "availability": [
+  {
+   "field": "statements.plans",
+   "reason": {
+    "reason": "setting_disabled",
+    "setting": "pg_stat_statements.track_planning"
+   }
+  },
+  {
+   "field": "statements.total_plan_time",
+   "reason": {
+    "reason": "setting_disabled",
+    "setting": "pg_stat_statements.track_planning"
+   }
+  },
+  {
+   "field": "statements.mean_plan_time",
+   "reason": {
+    "reason": "setting_disabled",
+    "setting": "pg_stat_statements.track_planning"
+   }
+  }
+ ],
+ "batch_id": "b1dce1c9c5b26e31:40",
+ "capabilities_fingerprint": "674507efee7064c4",
+ "category": "statements",
+ "collected_at": "2026-11-30T07:37:25.305971Z",
+ "collection_duration_us": 11041,
+ "collector": {
+  "collector_id": "local-dev",
+  "instance_id": "b1dce1c9c5b26e31",
+  "version": "0.1.0"
+ },
+ "collector_time": "2026-11-30T07:37:25.298616Z",
+ "data": {
+  "interval": {
+   "end": "2026-11-30T07:37:25.305971Z",
+   "start": "2026-11-30T07:37:23.312451Z",
+   "start_basis": "previous_sample"
+  },
+  "rows": [
+   {
+    "counters": {
+     "blk_read_time": 0.0,
+     "blk_write_time": 0.0,
+     "calls": 2380,
+     "local_blk_read_time": 0.0,
+     "local_blk_write_time": 0.0,
+     "local_blks_dirtied": 0,
+     "local_blks_hit": 0,
+     "local_blks_read": 0,
+     "local_blks_written": 0,
+     "plans": null,
+     "rows": 2380,
+     "shared_blk_read_time": 0.0,
+     "shared_blk_write_time": 0.0,
+     "shared_blks_dirtied": 0,
+     "shared_blks_hit": 13055,
+     "shared_blks_read": 0,
+     "shared_blks_written": 0,
+     "temp_blk_read_time": 0.0,
+     "temp_blk_write_time": 0.0,
+     "temp_blks_read": 0,
+     "temp_blks_written": 0,
+     "total_exec_time": 146.96558799999946,
+     "total_plan_time": null,
+     "wal_bytes": 189409,
+     "wal_fpi": 0,
+     "wal_records": 2621
+    },
+    "flags": [],
+    "interval_override": null,
+    "key": {
+     "dbid": 16425,
+     "queryid": -6220142211416611445,
+     "toplevel": true,
+     "userid": 16424
+    },
+    "mean_exec_time": 0.0617502470588233,
+    "mean_plan_time": null,
+    "text": {
+     "fingerprint": "61232755bca1528accf6a87b0f65deec71d6a2caa6f6f60e79a31d371e902850",
+     "state": "sanitized",
+     "text": "UPDATE pgbench_branches SET bbalance = bbalance + $1 WHERE bid = $2"
+    }
+   },
+   {
+    "counters": {
+     "blk_read_time": 14.196500000000114,
+     "blk_write_time": 0.0,
+     "calls": 2380,
+     "local_blk_read_time": 0.0,
+     "local_blk_write_time": 0.0,
+     "local_blks_dirtied": 0,
+     "local_blks_hit": 0,
+     "local_blks_read": 0,
+     "local_blks_written": 0,
+     "plans": null,
+     "rows": 2380,
+     "shared_blk_read_time": 14.196500000000114,
+     "shared_blk_write_time": 0.0,
+     "shared_blks_dirtied": 1352,
+     "shared_blks_hit": 28183,
+     "shared_blks_read": 1286,
+     "shared_blks_written": 0,
+     "temp_blk_read_time": 0.0,
+     "temp_blk_write_time": 0.0,
+     "temp_blks_read": 0,
+     "temp_blks_written": 0,
+     "total_exec_time": 102.79078700000105,
+     "total_plan_time": null,
+     "wal_bytes": 566635,
+     "wal_fpi": 0,
+     "wal_records": 5940
+    },
+    "flags": [],
+    "interval_override": null,
+    "key": {
+     "dbid": 16425,
+     "queryid": -5334634471283032692,
+     "toplevel": true,
+     "userid": 16424
+    },
+    "mean_exec_time": 0.043189406302521445,
+    "mean_plan_time": null,
+    "text": {
+     "fingerprint": "303053fae4feb758deef7dc43d7f621f328db8b58fd883b049f004825f48cd91",
+     "state": "sanitized",
+     "text": "UPDATE pgbench_accounts SET abalance = abalance + $1 WHERE aid = $2"
+    }
+   },
+   {
+    "counters": {
+     "blk_read_time": 0.0,
+     "blk_write_time": 0.0,
+     "calls": 2380,
+     "local_blk_read_time": 0.0,
+     "local_blk_write_time": 0.0,
+     "local_blks_dirtied": 0,
+     "local_blks_hit": 0,
+     "local_blks_read": 0,
+     "local_blks_written": 0,
+     "plans": null,
+     "rows": 2380,
+     "shared_blk_read_time": 0.0,
+     "shared_blk_write_time": 0.0,
+     "shared_blks_dirtied": 0,
+     "shared_blks_hit": 19205,
+     "shared_blks_read": 0,
+     "shared_blks_written": 0,
+     "temp_blk_read_time": 0.0,
+     "temp_blk_write_time": 0.0,
+     "temp_blks_read": 0,
+     "temp_blks_written": 0,
+     "total_exec_time": 74.4618429999995,
+     "total_plan_time": null,
+     "wal_bytes": 179799,
+     "wal_fpi": 0,
+     "wal_records": 2429
+    },
+    "flags": [],
+    "interval_override": null,
+    "key": {
+     "dbid": 16425,
+     "queryid": -4496905744697435524,
+     "toplevel": true,
+     "userid": 16424
+    },
+    "mean_exec_time": 0.03128648865546198,
+    "mean_plan_time": null,
+    "text": {
+     "fingerprint": "b67d1ac3092f970808125ea32131a724083475640983809d7c903416ef0cb9cc",
+     "state": "sanitized",
+     "text": "UPDATE pgbench_tellers SET tbalance = tbalance + $1 WHERE tid = $2"
+    }
+   }
+  ],
+  "summary": {
+   "deallocations": 0,
+   "entries_active": 16,
+   "entries_disappeared": 0,
+   "entries_new": 0,
+   "entries_observed": 49,
+   "entries_regressed": 0,
+   "entries_without_queryid": 0
+  }
+ },
+ "protocol_version": {
+  "major": 1,
+  "minor": 0
+ },
+ "quality": {
+  "completeness": "complete",
+  "flags": []
+ },
+ "sequence": 40,
+ "source": {
+  "database_name": "appdb",
+  "database_oid": 16425,
+  "in_recovery": false,
+  "postmaster_start_time": "2026-11-30T07:10:20.067902Z",
+  "server_version_num": 170012,
+  "system_identifier": "7713857934262542370",
+  "target": "pg17-local"
+ }
+}

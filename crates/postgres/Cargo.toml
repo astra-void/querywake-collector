@@ -1,0 +1,26 @@
+[package]
+name = "querywake-postgres"
+description = "PostgreSQL connectivity, capability discovery and statistics queries"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+querywake-protocol.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+time.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+sha2.workspace = true
+serde_json.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

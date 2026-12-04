@@ -1,0 +1,1117 @@
+{
+  "protocol_version": {
+    "major": 1,
+    "minor": 1
+  },
+  "batch_id": "347492ee75e2a3e9:10",
+  "collector": {
+    "collector_id": "fixture-p11",
+    "instance_id": "347492ee75e2a3e9",
+    "version": "0.1.0"
+  },
+  "sequence": 10,
+  "source": {
+    "target": "fixture",
+    "system_identifier": "7713865693606768674",
+    "database_oid": 16473,
+    "database_name": "planfx",
+    "server_version_num": 170012,
+    "postmaster_start_time": "2026-11-30T07:38:35.522308Z",
+    "in_recovery": false
+  },
+  "collected_at": "2026-11-30T09:32:12.826074Z",
+  "collector_time": "2026-11-30T09:32:12.820935Z",
+  "collection_duration_us": 14320,
+  "capabilities_fingerprint": "cc09b771a7eaffa4",
+  "availability": [
+    {
+      "field": "relations.total_vacuum_time",
+      "reason": {
+        "reason": "not_provided_by_server"
+      }
+    },
+    {
+      "field": "relations.total_autovacuum_time",
+      "reason": {
+        "reason": "not_provided_by_server"
+      }
+    },
+    {
+      "field": "relations.total_analyze_time",
+      "reason": {
+        "reason": "not_provided_by_server"
+      }
+    },
+    {
+      "field": "relations.total_autoanalyze_time",
+      "reason": {
+        "reason": "not_provided_by_server"
+      }
+    }
+  ],
+  "quality": {
+    "completeness": "complete",
+    "flags": []
+  },
+  "category": "relations",
+  "data": {
+    "interval": {
+      "start": "2026-11-30T09:32:10.825934Z",
+      "end": "2026-11-30T09:32:12.826074Z",
+      "start_basis": "previous_sample"
+    },
+    "tables": [
+      {
+        "relid": 16482,
+        "schema": "fx",
+        "name": "o",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": 0,
+          "idx_tup_fetch": 0,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 200000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 20234240,
+          "last_vacuum": "2026-11-30T09:28:50.217932Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.292957Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:54.225026Z",
+          "last_idx_scan": "2026-11-30T09:28:54.177908Z"
+        }
+      },
+      {
+        "relid": 16543,
+        "schema": "fx",
+        "name": "corr",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": null,
+          "toast_blks_hit": null,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 100000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 3629056,
+          "last_vacuum": "2026-11-30T09:28:50.560711Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.57886Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:54.056499Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16475,
+        "schema": "fx",
+        "name": "c",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": 0,
+          "idx_tup_fetch": 0,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 20000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 892928,
+          "last_vacuum": "2026-11-30T09:28:50.117272Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.140882Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.9725Z",
+          "last_idx_scan": "2026-11-30T09:28:53.149764Z"
+        }
+      },
+      {
+        "relid": 16498,
+        "schema": "fx",
+        "name": "p_1",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.397547Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.409473Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16493,
+        "schema": "fx",
+        "name": "p_0",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.384184Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.396461Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16503,
+        "schema": "fx",
+        "name": "p_2",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.410748Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.423195Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16508,
+        "schema": "fx",
+        "name": "p_3",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.424569Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.436669Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16513,
+        "schema": "fx",
+        "name": "p_4",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.437733Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.449383Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16518,
+        "schema": "fx",
+        "name": "p_5",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.450476Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.462125Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16523,
+        "schema": "fx",
+        "name": "p_6",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.463017Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.474922Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16528,
+        "schema": "fx",
+        "name": "p_7",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.475959Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.487919Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16533,
+        "schema": "fx",
+        "name": "p_8",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.489159Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.501073Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 16538,
+        "schema": "fx",
+        "name": "p_9",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": null,
+          "idx_tup_fetch": null,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": null,
+          "idx_blks_hit": null,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 10000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": 770048,
+          "last_vacuum": "2026-11-30T09:28:50.502092Z",
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:28:50.513828Z",
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:28:53.624389Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 17209,
+        "schema": "fx11",
+        "name": "account",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": 0,
+          "idx_tup_fetch": 0,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 1000,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 1000,
+          "size_estimate_bytes": 81920,
+          "last_vacuum": null,
+          "last_autovacuum": null,
+          "last_analyze": "2026-11-30T09:31:02.591988Z",
+          "last_autoanalyze": "2026-11-30T09:31:08.64275Z",
+          "last_seq_scan": "2026-11-30T09:31:02.594096Z",
+          "last_idx_scan": null
+        }
+      },
+      {
+        "relid": 17221,
+        "schema": "fx11",
+        "name": "booking",
+        "counters": {
+          "seq_scan": 0,
+          "seq_tup_read": 0,
+          "idx_scan": 0,
+          "idx_tup_fetch": 0,
+          "n_tup_ins": 0,
+          "n_tup_upd": 0,
+          "n_tup_del": 0,
+          "n_tup_hot_upd": 0,
+          "n_tup_newpage_upd": 0,
+          "vacuum_count": 0,
+          "autovacuum_count": 0,
+          "analyze_count": 0,
+          "autoanalyze_count": 0,
+          "heap_blks_read": 0,
+          "heap_blks_hit": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0,
+          "toast_blks_read": 0,
+          "toast_blks_hit": 0,
+          "total_vacuum_time": null,
+          "total_autovacuum_time": null,
+          "total_analyze_time": null,
+          "total_autoanalyze_time": null
+        },
+        "gauges": {
+          "n_live_tup_estimate": 0,
+          "n_dead_tup_estimate": 0,
+          "n_mod_since_analyze_estimate": 0,
+          "n_ins_since_vacuum_estimate": 0,
+          "size_estimate_bytes": null,
+          "last_vacuum": null,
+          "last_autovacuum": null,
+          "last_analyze": null,
+          "last_autoanalyze": null,
+          "last_seq_scan": "2026-11-30T09:31:02.594096Z",
+          "last_idx_scan": null
+        }
+      }
+    ],
+    "indexes": [
+      {
+        "indexrelid": 16489,
+        "relid": 16482,
+        "schema": "fx",
+        "name": "o_cid_idx",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 1900544,
+        "last_idx_scan": "2026-11-30T09:28:54.177908Z",
+        "definition": {
+          "access_method": "btree",
+          "is_unique": false,
+          "is_primary": false,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            2
+          ],
+          "included_attnums": [],
+          "constraint_types": [],
+          "column_names": [
+            "cid"
+          ]
+        }
+      },
+      {
+        "indexrelid": 16480,
+        "relid": 16475,
+        "schema": "fx",
+        "name": "c_pkey",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 466944,
+        "last_idx_scan": "2026-11-30T09:28:53.149764Z",
+        "definition": {
+          "access_method": "btree",
+          "is_unique": true,
+          "is_primary": true,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            1
+          ],
+          "included_attnums": [],
+          "constraint_types": [
+            "p"
+          ],
+          "column_names": [
+            "id"
+          ]
+        }
+      },
+      {
+        "indexrelid": 16487,
+        "relid": 16482,
+        "schema": "fx",
+        "name": "o_pkey",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 4513792,
+        "last_idx_scan": "2026-11-30T09:28:53.712972Z",
+        "definition": {
+          "access_method": "btree",
+          "is_unique": true,
+          "is_primary": true,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            1
+          ],
+          "included_attnums": [],
+          "constraint_types": [
+            "p"
+          ],
+          "column_names": [
+            "id"
+          ]
+        }
+      },
+      {
+        "indexrelid": 17216,
+        "relid": 17209,
+        "schema": "fx11",
+        "name": "account_pkey",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 40960,
+        "last_idx_scan": null,
+        "definition": {
+          "access_method": "btree",
+          "is_unique": true,
+          "is_primary": true,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            1
+          ],
+          "included_attnums": [],
+          "constraint_types": [
+            "f",
+            "p"
+          ],
+          "column_names": [
+            "id"
+          ]
+        }
+      },
+      {
+        "indexrelid": 17218,
+        "relid": 17209,
+        "schema": "fx11",
+        "name": "account_tenant_email_key",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 65536,
+        "last_idx_scan": null,
+        "definition": {
+          "access_method": "btree",
+          "is_unique": true,
+          "is_primary": false,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            3,
+            2
+          ],
+          "included_attnums": [],
+          "constraint_types": [
+            "u"
+          ],
+          "column_names": [
+            "tenant",
+            "email"
+          ]
+        }
+      },
+      {
+        "indexrelid": 17226,
+        "relid": 17221,
+        "schema": "fx11",
+        "name": "booking_pkey",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 8192,
+        "last_idx_scan": null,
+        "definition": {
+          "access_method": "btree",
+          "is_unique": true,
+          "is_primary": true,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            1
+          ],
+          "included_attnums": [],
+          "constraint_types": [
+            "p"
+          ],
+          "column_names": [
+            "id"
+          ]
+        }
+      },
+      {
+        "indexrelid": 17228,
+        "relid": 17221,
+        "schema": "fx11",
+        "name": "booking_room_during_excl",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 8192,
+        "last_idx_scan": null,
+        "definition": {
+          "access_method": "gist",
+          "is_unique": false,
+          "is_primary": false,
+          "is_exclusion": true,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            3,
+            4
+          ],
+          "included_attnums": [],
+          "constraint_types": [
+            "x"
+          ],
+          "column_names": [
+            "room",
+            "during"
+          ]
+        }
+      },
+      {
+        "indexrelid": 17235,
+        "relid": 17221,
+        "schema": "fx11",
+        "name": "booking_account_idx",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 8192,
+        "last_idx_scan": null,
+        "definition": {
+          "access_method": "btree",
+          "is_unique": false,
+          "is_primary": false,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            2
+          ],
+          "included_attnums": [
+            3
+          ],
+          "constraint_types": [],
+          "column_names": [
+            "account",
+            "room"
+          ]
+        }
+      },
+      {
+        "indexrelid": 17236,
+        "relid": 17209,
+        "schema": "fx11",
+        "name": "account_lower_email_idx",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 81920,
+        "last_idx_scan": null,
+        "definition": {
+          "access_method": "btree",
+          "is_unique": false,
+          "is_primary": false,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": true,
+          "key_attnums": [
+            0
+          ],
+          "included_attnums": [],
+          "constraint_types": [],
+          "column_names": [
+            null
+          ]
+        }
+      },
+      {
+        "indexrelid": 17237,
+        "relid": 17209,
+        "schema": "fx11",
+        "name": "account_active_idx",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 16384,
+        "last_idx_scan": null,
+        "definition": {
+          "access_method": "btree",
+          "is_unique": false,
+          "is_primary": false,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": true,
+          "has_expressions": false,
+          "key_attnums": [
+            4
+          ],
+          "included_attnums": [],
+          "constraint_types": [],
+          "column_names": [
+            "created"
+          ]
+        }
+      },
+      {
+        "indexrelid": 17238,
+        "relid": 17209,
+        "schema": "fx11",
+        "name": "account_brin",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 24576,
+        "last_idx_scan": null,
+        "definition": {
+          "access_method": "brin",
+          "is_unique": false,
+          "is_primary": false,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            4
+          ],
+          "included_attnums": [],
+          "constraint_types": [],
+          "column_names": [
+            "created"
+          ]
+        }
+      },
+      {
+        "indexrelid": 17239,
+        "relid": 17209,
+        "schema": "fx11",
+        "name": "account_hash",
+        "counters": {
+          "idx_scan": 0,
+          "idx_tup_read": 0,
+          "idx_tup_fetch": 0,
+          "idx_blks_read": 0,
+          "idx_blks_hit": 0
+        },
+        "size_estimate_bytes": 49152,
+        "last_idx_scan": null,
+        "definition": {
+          "access_method": "hash",
+          "is_unique": false,
+          "is_primary": false,
+          "is_exclusion": false,
+          "is_valid": true,
+          "is_partial": false,
+          "has_expressions": false,
+          "key_attnums": [
+            2
+          ],
+          "included_attnums": [],
+          "constraint_types": [],
+          "column_names": [
+            "email"
+          ]
+        }
+      }
+    ]
+  }
+}

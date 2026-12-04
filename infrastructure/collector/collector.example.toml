@@ -1,0 +1,24 @@
+# /etc/querywake/collector.toml: example shipped with the collector archive.
+# The console's setup page generates this file for your database, with your
+# endpoint and your plan's statement limit; prefer that one.
+collector_id = "db-host-1"
+
+[target]
+name = "primary"
+url_env = "QUERYWAKE_DATABASE_URL"   # the URL never goes in this file
+tls_mode = "verify-full"             # managed providers: see the setup page
+# tls_root_cert = "/etc/querywake/server-ca.pem"
+
+[privacy]
+collect_query_text = false           # opt in per database in Querywake as well
+include_object_names = false
+
+[cloud]
+endpoint = "https://ingest.querywake.dev/v1/telemetry"
+token_file = "/etc/querywake/token"  # mode 0600; re-read on rotation
+spool_dir = "/var/lib/querywake/spool"
+max_spool_bytes = 268435456          # 256 MiB, in bytes
+
+[limits]
+max_statements = 500                 # statement rows per sample (top by total time);
+                                     # the server may lower it to your plan's limit

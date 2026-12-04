@@ -1,0 +1,72 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/collector",
+    "crates/normalization",
+    "crates/postgres",
+    "crates/protocol",
+    "crates/plans",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+authors = ["Aspect Studio"]
+license = "Apache-2.0"
+repository = "https://github.com/astra-void/querywake-collector"
+
+[workspace.dependencies]
+querywake-protocol = { path = "crates/protocol" }
+querywake-postgres = { path = "crates/postgres" }
+querywake-normalization = { path = "crates/normalization" }
+querywake-plans = { path = "crates/plans" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+time = { version = "0.3.55", features = ["serde", "serde-well-known", "formatting", "parsing", "macros"] }
+thiserror = "2.0.21"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json", "fmt"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "sync", "signal", "fs", "io-util", "io-std"] }
+tokio-util = "0.7.20"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "time"] }
+clap = { version = "4.6.10", features = ["derive"] }
+toml = "1.2.3"
+sha2 = "0.11.3"
+proptest = "1.12.0"
+log = "0.4.35"
+zstd = "0.14.5"
+flate2 = "1.1.11"
+hex = "0.4.3"
+zeroize = "1.9.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1.0.12"
+rustls-pki-types = { version = "1.16.0", features = ["std"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+arithmetic_side_effects = "warn"
+float_cmp = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+
+# Faster local and gate builds: line tables only for workspace crates (enough
+# for backtraces), no debug info for dependencies. Less to write and link.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+# Integer overflow traps instead of wrapping silently, also in release builds.
+overflow-checks = true

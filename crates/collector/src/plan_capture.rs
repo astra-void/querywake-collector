@@ -112,8 +112,13 @@ pub(crate) async fn epoch(client: &PgClient) -> Result<EpochRead> {
     let mut conn = client.acquire().await?;
     let caps = querywake_postgres::discover(&mut conn).await?;
     let epoch = querywake_postgres::sources::read_epoch(&mut conn, &caps).await?;
-    if epoch.system_identifier.is_none() || !(150000..190000).contains(&epoch.server_version_num) {
-        return Err("capture needs a PG15–18 JSON log source and readable cluster identity".into());
+    if epoch.system_identifier.is_none() || !querywake_protocol::postgres_version::jsonlog_verified(epoch.server_version_num) {
+        return Err(format!(
+            "capture needs a JSON log source on a certified PostgreSQL major (PG{}–{}) and readable cluster identity",
+            querywake_protocol::postgres_version::OLDEST_JSONLOG_MAJOR,
+            querywake_protocol::postgres_version::NEWEST_CERTIFIED_MAJOR
+        )
+        .into());
     }
     Ok(epoch)
 }

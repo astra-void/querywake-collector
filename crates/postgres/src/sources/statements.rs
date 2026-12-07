@@ -33,20 +33,33 @@ pub struct StatementsRead {
     pub total_rows: u64,
 }
 
+/// Does a non-empty cross-role workload expose statement IDs? No text is
+/// requested, and absence of cross-role activity is not proof of visibility.
+pub async fn cross_role_visibility(conn: &mut PgConnection, caps: &Capabilities) -> Result<Option<bool>, PgError> {
+    let Some(schema) = caps.pgss_schema.as_deref().filter(|_| caps.pgss_ready()) else { return Ok(None) };
+    let sql = format!(
+        "select bool_and(queryid is not null) from {schema}.pg_stat_statements(false)          where dbid = (select oid from pg_catalog.pg_database where datname = current_database())            and userid <> (select oid from pg_catalog.pg_roles where rolname = current_user)"
+    );
+    Ok(sqlx::query_scalar(audited(sql)).fetch_one(conn).await?)
+}
+
 pub async fn read(conn: &mut PgConnection, caps: &Capabilities, scope: StatementScope, limit: u32) -> Result<StatementsRead, PgError> {
     let Some(schema) = caps.pgss_schema.as_deref().filter(|_| caps.pgss_ready()) else {
         return Err(PgError::Config("pg_stat_statements is not ready".into()));
     };
     let v = "pg_stat_statements";
     let has = |c: &str| caps.has_column(v, c);
-    let planning = caps.report.setting_on("pg_stat_statements.track_planning");
+    let planning = caps.report.setting_on("pg_stat_statements.track_planning") && has("plans") && has("total_plan_time");
     // PostgreSQL 17 split blk_*_time into shared_/local_; keep a combined
     // shared+local value that means the same thing on every version.
-    let (blk_read, blk_write) = if has("shared_blk_read_time") {
-        ("shared_blk_read_time + local_blk_read_time", "shared_blk_write_time + local_blk_write_time")
-    } else {
-        ("blk_read_time", "blk_write_time")
-    };
+    let (blk_read, blk_write) =
+        if ["shared_blk_read_time", "local_blk_read_time", "shared_blk_write_time", "local_blk_write_time"].into_iter().all(has) {
+            ("shared_blk_read_time + local_blk_read_time", "shared_blk_write_time + local_blk_write_time")
+        } else if has("blk_read_time") && has("blk_write_time") {
+            ("blk_read_time", "blk_write_time")
+        } else {
+            ("null", "null")
+        };
     let timing_or_null = |col: &str| if has(col) { io_timing(caps, col, col) } else { format!("null::float8 as {col}") };
     let scope_filter = match scope {
         StatementScope::Database => "where dbid = (select oid from pg_catalog.pg_database where datname = current_database())",

@@ -14,13 +14,15 @@ use std::time::Duration;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    #[error("cannot read config file: {0}")]
+    #[error("configuration_file: {0}; check the config path and the collector user's read permissions")]
     Io(String),
-    #[error("invalid config: {0}")]
-    Parse(String),
-    #[error("invalid duration {0:?} (use e.g. 500ms, 10s, 5m, 1h)")]
-    Duration(String),
-    #[error("{0}")]
+    #[error(
+        "configuration_toml: line {line}, column {column}; compare the field and value type with the shipped example or console-generated TOML"
+    )]
+    Parse { line: usize, column: usize },
+    #[error("invalid duration (use e.g. 500ms, 10s, 5m, 1h)")]
+    Duration,
+    #[error("configuration_invalid: {0}")]
     Invalid(String),
 }
 
@@ -31,7 +33,7 @@ pub struct Dur(pub Duration);
 impl<'de> Deserialize<'de> for Dur {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
-        parse_duration(&s).map(Dur).ok_or_else(|| serde::de::Error::custom(ConfigError::Duration(s)))
+        parse_duration(&s).map(Dur).ok_or_else(|| serde::de::Error::custom(ConfigError::Duration))
     }
 }
 
@@ -46,6 +48,20 @@ pub fn parse_duration(s: &str) -> Option<Duration> {
         "m" => n.checked_mul(60).map(Duration::from_secs),
         "h" => n.checked_mul(3600).map(Duration::from_secs),
         _ => None,
+    }
+}
+
+/// Sampling windows for an availability-gated collector.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AvailabilityConfig {
+    pub max_burst: Dur,
+    pub cooldown: Dur,
+}
+
+impl Default for AvailabilityConfig {
+    fn default() -> Self {
+        Self { max_burst: Dur(Duration::from_secs(900)), cooldown: Dur(Duration::from_secs(600)) }
     }
 }
 
@@ -201,6 +217,12 @@ pub struct Config {
     pub output: Option<OutputConfig>,
     /// Authenticated HTTPS export to Querywake Cloud (Phase 3).
     pub cloud: Option<crate::cloud::CloudConfig>,
+    /// Used only by `collect --active-lease-file`.
+    #[serde(default)]
+    pub availability: AvailabilityConfig,
+    /// Host and container collection (`querywake host`); read only by that command.
+    #[cfg(unix)]
+    pub host: Option<crate::host::HostConfig>,
     /// Bounded queue between samplers and the export writer.
     #[serde(default = "channel_capacity")]
     pub channel_capacity: usize,
@@ -215,7 +237,14 @@ impl Config {
     }
 
     pub fn parse(text: &str) -> Result<Self, ConfigError> {
-        let cfg: Config = toml::from_str(text).map_err(|e| ConfigError::Parse(e.message().to_string()))?;
+        let cfg: Config = toml::from_str(text).map_err(|e: toml::de::Error| {
+            // TOML parser messages can quote unknown keys or rejected values.
+            let offset = e.span().map_or(0, |span| span.start);
+            let prefix = text.as_bytes().get(..offset).unwrap_or_default();
+            let line = prefix.split(|b| *b == b'\n').count();
+            let column = prefix.rsplit(|b| *b == b'\n').next().map_or(1, |bytes| bytes.len().saturating_add(1));
+            ConfigError::Parse { line, column }
+        })?;
         cfg.validate()?;
         Ok(cfg)
     }
@@ -229,6 +258,16 @@ impl Config {
         }
         if let Some(c) = &self.cloud {
             c.validate().map_err(ConfigError::Invalid)?;
+        }
+        if !(Duration::from_secs(60)..=Duration::from_secs(900)).contains(&self.availability.max_burst.0) {
+            return Err(ConfigError::Invalid("availability.max_burst must be between 1m and 15m".into()));
+        }
+        if !(Duration::from_secs(600)..=Duration::from_secs(86_400)).contains(&self.availability.cooldown.0) {
+            return Err(ConfigError::Invalid("availability.cooldown must be between 10m and 24h".into()));
+        }
+        #[cfg(unix)]
+        if let Some(h) = &self.host {
+            h.validate().map_err(ConfigError::Invalid)?;
         }
         let capacity = self.output.as_ref().map_or(self.channel_capacity, |o| o.channel_capacity);
         if self.sampling.max_concurrency == 0 || capacity == 0 {
@@ -246,9 +285,14 @@ impl Config {
     /// Resolves the secret URL and builds connection settings.
     pub fn connection(&self) -> Result<ConnectionConfig, ConfigError> {
         let url = if let Some(var) = &self.target.url_env {
-            std::env::var(var).map_err(|_| ConfigError::Invalid(format!("environment variable {var} is not set")))?
+            std::env::var(var).map_err(|_| ConfigError::Invalid("target.url_env is unset or unreadable in the collector process; inject its value through your secret manager or service environment".into()))?
         } else if let Some(path) = &self.target.url_file {
-            let text = std::fs::read_to_string(path).map_err(|e| ConfigError::Io(e.kind().to_string()))?;
+            let text = std::fs::read_to_string(path).map_err(|e| {
+                ConfigError::Invalid(format!(
+                    "target.url_file is unreadable ({}); check the mount and the collector user's read permissions",
+                    e.kind()
+                ))
+            })?;
             text.lines().next().unwrap_or_default().trim().to_string()
         } else {
             return Err(ConfigError::Invalid("no connection URL source".into()));
@@ -387,6 +431,22 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used)]
+    fn availability_windows_are_bounded_and_default_to_previous_limits() {
+        let config = "collector_id = 'c'\n[target]\nname = 't'\nurl_env = 'X'\n[output]\npath = '-'\n";
+        let defaults = Config::parse(config).unwrap().availability;
+        assert_eq!(defaults.max_burst.0, Duration::from_secs(900));
+        assert_eq!(defaults.cooldown.0, Duration::from_secs(600));
+
+        let custom = Config::parse(&format!("{config}[availability]\nmax_burst = '5m'\ncooldown = '40m'")).unwrap().availability;
+        assert_eq!(custom.max_burst.0, Duration::from_secs(300));
+        assert_eq!(custom.cooldown.0, Duration::from_secs(2400));
+        for setting in ["max_burst = '59s'", "max_burst = '901s'", "cooldown = '599s'", "cooldown = '86401s'"] {
+            assert!(Config::parse(&format!("{config}[availability]\n{setting}")).is_err(), "{setting}");
+        }
+    }
+
+    #[test]
     fn the_distributed_example_config_is_valid_and_safe() {
         let c = Config::parse(include_str!("../../../infrastructure/collector/collector.example.toml"));
         assert!(c.is_ok(), "{c:?}");
@@ -421,6 +481,14 @@ mod tests {
         assert!(c.is_err());
         let rendered = format!("{c:?}");
         assert!(!rendered.contains("u:p@"), "{rendered}");
+    }
+
+    #[test]
+    fn invalid_toml_reports_location_without_echoing_input() {
+        let below = "collector_id = 'fixture'\n[target]\nname = 'fixture'\nconnect_timeout = 'DX1-private-value'\n";
+        let err = Config::parse(below).err().map(|error| error.to_string()).unwrap_or_default();
+        assert!(err.contains("configuration_toml: line 4"), "{err}");
+        assert!(!err.contains("DX1-private-value"));
     }
 
     #[test]

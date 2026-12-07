@@ -1,6 +1,6 @@
 # Querywake Collector
 
-A read-only Rust collector for PostgreSQL 14–18. It samples PostgreSQL
+A read-only Rust collector for PostgreSQL 14–19. It samples PostgreSQL
 statistics, converts cumulative counters into intervals, and writes versioned
 NDJSON locally or sends it to [Querywake](https://querywake.dev/).
 
@@ -71,6 +71,18 @@ querywake validate telemetry.ndjson
 
 Use `querywake plan capture --help` and `querywake logs --help` for opt-in
 passive collection from PostgreSQL JSON logs.
+
+## Optional: host, containers and application logs
+
+These are opt-in and Linux only. Querywake Cloud does not accept host or log
+telemetry for workspaces yet; use `--inspect` to see what would be sent.
+
+- `querywake host` reports host and container CPU, memory, disk, filesystem and
+  network metrics from `/proc` and cgroups, and links PostgreSQL to the process
+  and container it runs in. Enable it with a `[host]` section. See
+  [docs/host.md](docs/host.md).
+- `querywake log-forward` forwards application, journal, container or syslog
+  records you export to files. See `querywake log-forward --help`.
 
 ## Tests
 

@@ -22,6 +22,16 @@ pub struct CollectionContext {
 #[serde(rename_all = "snake_case")]
 pub enum Capability {
     QueryStatistics,
+    CrossRoleQueryIdentity,
+    StatementResetMarkers,
+    ActivityStatistics,
+    DatabaseStatistics,
+    WalStatistics,
+    ConfigurationVisibility,
+    CatalogVisibility,
+    AutomaticPlanCapture,
+    PlannerProvenance,
+    WorkloadOptimization,
     ExecutionCounts,
     MeanExecutionLatency,
     UploadedPlans,
@@ -115,11 +125,23 @@ pub fn postgres_capabilities(report: &CapabilityReport) -> EngineCapabilities<'_
         // These collection paths are absent in this adapter.
         (C::Logs, State::NotConfigured),
         (C::HypotheticalIndexes, State::NotConfigured),
+        // These require separate, opt-in evidence and cannot be inferred
+        // from a product name, a connection or the presence of an extension.
+        (C::AutomaticPlanCapture, State::Unknown),
+        (C::PlannerProvenance, State::Unknown),
+        (C::WorkloadOptimization, State::Unknown),
+        (C::ConfigurationVisibility, if report.setting("server_version_num").is_some() { State::Available } else { State::Unknown }),
+        // Individual catalog sources are probed separately from application schema metadata.
+        (C::CatalogVisibility, source_state(report, Category::Relations, "pg_class")),
         (C::SchemaMetadata, State::NotConfigured),
     ]);
     for (cap, category, source) in [
         (C::IndexMetadata, Category::Relations, "pg_stat_user_indexes"),
         (C::Locks, Category::Locks, "pg_locks"),
+        (C::ActivityStatistics, Category::Activity, "pg_stat_activity"),
+        (C::DatabaseStatistics, Category::Database, "pg_stat_database"),
+        (C::WalStatistics, Category::Wal, "pg_stat_wal"),
+        (C::StatementResetMarkers, Category::Statements, "pg_stat_statements_info"),
         (C::Waits, Category::Activity, "pg_stat_activity"),
         (C::IoStatistics, Category::Io, "pg_stat_io"),
         (C::TransactionStatistics, Category::Database, "pg_stat_database"),
@@ -128,6 +150,10 @@ pub fn postgres_capabilities(report: &CapabilityReport) -> EngineCapabilities<'_
     ] {
         features.insert(cap, source_state(report, category, source));
     }
+    // Effective privileges are necessary but do not prove a visible workload.
+    // Batch quality and the external certification probe provide that evidence.
+    let rule_visibility = source_state(report, Category::Statements, "all_sessions_visibility");
+    features.insert(C::CrossRoleQueryIdentity, if rule_visibility == State::Available { State::Unknown } else { rule_visibility });
     let relations = source_state(report, Category::Relations, "pg_stat_user_tables");
     let stats = if relations == State::Available && !report.setting_on("track_counts") { State::NotConfigured } else { relations };
     for feature in [C::RelationStatistics, C::MaintenanceCounts, C::MaintenanceTimestamps, C::StatisticsFreshness] {

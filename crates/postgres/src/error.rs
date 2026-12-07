@@ -4,14 +4,12 @@ use querywake_protocol::ErrorClass;
 
 /// Errors from the PostgreSQL layer.
 ///
-/// `Display` never includes connection strings or passwords. Server messages
-/// are kept out of `Display` too (they can name relations or roles); they are
-/// available through [`PgError::server_message`] for local debug logging only
-/// and are never exported in telemetry.
+/// Keep server messages out of this type, including Debug formatting:
+/// a remote server can include SQL, object names or secrets in an error.
 #[derive(Debug, thiserror::Error)]
 pub enum PgError {
     #[error("database error (SQLSTATE {sqlstate})")]
-    Database { sqlstate: String, message: String },
+    Database { sqlstate: String },
     #[error("connection error: {0}")]
     Connection(String),
     #[error("TLS error: {0}")]
@@ -53,13 +51,6 @@ impl PgError {
         }
     }
 
-    pub fn server_message(&self) -> Option<&str> {
-        match self {
-            PgError::Database { message, .. } => Some(message),
-            _ => None,
-        }
-    }
-
     /// Whether the failure is about the connection (worth reconnecting) rather
     /// than about one query.
     pub fn is_connection_level(&self) -> bool {
@@ -82,26 +73,25 @@ fn is_tls_failure(io: &std::io::Error) -> bool {
 impl From<sqlx::Error> for PgError {
     fn from(e: sqlx::Error) -> Self {
         match e {
-            sqlx::Error::Database(db) => PgError::Database {
-                sqlstate: db.code().map(|c| c.into_owned()).unwrap_or_else(|| "XX000".into()),
-                message: db.message().to_string(),
-            },
+            sqlx::Error::Database(db) => {
+                PgError::Database { sqlstate: db.code().map(|c| c.into_owned()).unwrap_or_else(|| "XX000".into()) }
+            }
             // rustls reports a failed handshake (untrusted issuer, expired
             // certificate, name mismatch) as an InvalidData I/O error that
             // wraps the TLS error; keep it apart from network failures so it
             // can be explained. The text is not kept (it can name the host).
             sqlx::Error::Io(io) if is_tls_failure(&io) => PgError::Tls("certificate or handshake rejected".into()),
             sqlx::Error::Io(io) => PgError::Connection(io.kind().to_string()),
-            sqlx::Error::Tls(t) => PgError::Tls(t.to_string()),
+            sqlx::Error::Tls(_) => PgError::Tls("certificate or handshake rejected".into()),
             sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::WorkerCrashed => PgError::Pool,
-            sqlx::Error::Protocol(p) => PgError::Connection(format!("protocol: {p}")),
+            sqlx::Error::Protocol(_) => PgError::Connection("PostgreSQL protocol error".into()),
             sqlx::Error::ColumnNotFound(c) => PgError::decode(&c, "column not found"),
             sqlx::Error::ColumnDecode { index, source } => PgError::decode(&index, source),
             sqlx::Error::Decode(d) => PgError::decode("?", d),
             // Configuration errors come from URL parsing; the url crate's
             // messages do not echo the input, but stay generic regardless.
             sqlx::Error::Configuration(_) => PgError::Config("invalid connection configuration".into()),
-            other => PgError::Connection(other.to_string()),
+            _ => PgError::Connection("database connection error".into()),
         }
     }
 }

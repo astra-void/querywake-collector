@@ -1,7 +1,7 @@
 //! pg_stat_statements interval processing.
 
 use crate::delta::per_unit;
-use crate::epoch::{EpochSnapshot, statement_identity_comparable};
+use crate::epoch::{EpochSnapshot, Transition, classify, statement_identity_comparable};
 use crate::tracker::{CallContext, DeltaTracker, Observation, RowOutcome};
 use querywake_protocol::QualityFlag;
 use querywake_protocol::metrics::{
@@ -62,11 +62,16 @@ impl StatementNormalizer {
             (Some(a), Some(b)) if a != b => Some(b),
             _ => None,
         };
-        let per_entry_markers = input.entries.iter().any(|e| e.stats_since.is_some());
+        let per_entry_markers = !input.entries.is_empty() && input.entries.iter().all(|e| e.stats_since.is_some());
+        let global_markers_missing = input.epoch.pgss_stats_reset.is_none() || input.dealloc.is_none();
 
         // Deallocation (eviction) accounting.
         let dealloc_delta = match (self.prev_dealloc, input.dealloc) {
-            (Some(p), Some(c)) if category_reset.is_none() => c.checked_sub(p),
+            (Some(p), Some(c))
+                if category_reset.is_none() && matches!(classify(prev_epoch.as_ref(), &input.epoch), Transition::Continuous) =>
+            {
+                c.checked_sub(p)
+            }
             _ => None,
         };
         self.prev_dealloc = input.dealloc;
@@ -109,7 +114,8 @@ impl StatementNormalizer {
                 row_flags.push(StatementRowFlag::NewEntry);
             } else if interval_override.is_some() {
                 row_flags.push(StatementRowFlag::EntryRecreated);
-            } else if evictions.is_some() && !per_entry_markers {
+            }
+            if !per_entry_markers && (evictions.is_some() || global_markers_missing) {
                 row_flags.push(StatementRowFlag::ContinuityUnverified);
             }
             let mean_exec_time = per_unit(counters.total_exec_time, counters.calls);
@@ -145,6 +151,9 @@ mod tests {
             system_identifier: Some(7),
             server_version_num: 160_004,
             database_oid: 5,
+            in_recovery: false,
+            server_addr: None,
+            allow_restart_continuity: true,
             postmaster_start: datetime!(2026-01-01 00:00 UTC),
             pgss_stats_reset: Some(datetime!(2026-01-01 00:00 UTC)),
             sampled_at: t,

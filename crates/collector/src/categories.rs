@@ -98,8 +98,25 @@ impl Worker {
     }
 
     pub async fn collect(&mut self, conn: &mut PgConnection, caps: &Capabilities, cfg: &Config) -> Result<Collected, PgError> {
+        self.collect_with_mode(conn, caps, cfg, false).await
+    }
+
+    pub async fn collect_with_mode(
+        &mut self,
+        conn: &mut PgConnection,
+        caps: &Capabilities,
+        cfg: &Config,
+        hosted: bool,
+    ) -> Result<Collected, PgError> {
         let epoch = sources::read_epoch(conn, caps).await?;
-        let snap = epoch_snapshot(&epoch);
+        if hosted && !epoch.session_safe {
+            return Err(PgError::Connection("monitoring session settings changed".into()));
+        }
+        if epoch.server_version_num != caps.report.server_version_num || epoch.in_recovery != caps.report.in_recovery {
+            return Err(PgError::Connection("backend changed since capability discovery".into()));
+        }
+        let mut snap = epoch_snapshot(&epoch);
+        snap.allow_restart_continuity = !hosted;
         let names = cfg.privacy.include_object_names;
         let mut quality = DataQuality::complete();
         let mut availability = Vec::new();
@@ -196,7 +213,10 @@ impl Worker {
                     t.rows.iter().map(|r| (r.relid, (r.schema.clone(), r.name.clone(), r.gauges.clone()))).collect();
                 let pt = tables.process(
                     snap.clone(),
-                    t.rows.iter().map(|r| Observation { key: r.relid, counters: r.counters.clone(), reset_marker: None }).collect(),
+                    t.rows
+                        .iter()
+                        .map(|r| Observation { key: r.relid, counters: r.counters.clone(), reset_marker: r.stats_reset })
+                        .collect(),
                     CallContext { complete: !t.truncated, ..CallContext::default() },
                 );
                 push_all(&mut quality, pt.flags);
@@ -205,7 +225,7 @@ impl Worker {
                     .into_iter()
                     .filter_map(|(relid, o)| {
                         let (schema, name, g) = gauges.get(&relid)?.clone();
-                        let (counters, _) = split(o);
+                        let counters = whole_interval(o);
                         Some(TableRow { relid, schema: names.then_some(schema), name: names.then_some(name), counters, gauges: g })
                     })
                     .collect();
@@ -241,7 +261,7 @@ impl Worker {
                             snap,
                             ix.rows
                                 .iter()
-                                .map(|r| Observation { key: r.indexrelid, counters: r.counters.clone(), reset_marker: None })
+                                .map(|r| Observation { key: r.indexrelid, counters: r.counters.clone(), reset_marker: r.stats_reset })
                                 .collect(),
                             CallContext { complete: !ix.truncated, ..CallContext::default() },
                         );
@@ -254,7 +274,7 @@ impl Worker {
                         }
                         for (id, o) in pi.rows {
                             let Some(m) = meta.get(&id) else { continue };
-                            let (counters, _) = split(o);
+                            let counters = whole_interval(o);
                             index_rows.push(IndexRow {
                                 indexrelid: id,
                                 relid: m.relid,
@@ -272,7 +292,7 @@ impl Worker {
                     }
                     Err(e) => return Err(e),
                 }
-                let maintenance_context = if (14..=18).contains(&(epoch.server_version_num / 10000)) {
+                let maintenance_context = if querywake_protocol::postgres_version::analysis_verified(epoch.server_version_num) {
                     match sources::maintenance::context(
                         conn,
                         caps,
@@ -429,6 +449,9 @@ pub fn epoch_snapshot(e: &EpochRead) -> EpochSnapshot {
         system_identifier: e.system_identifier,
         server_version_num: e.server_version_num,
         database_oid: e.database_oid,
+        in_recovery: e.in_recovery,
+        server_addr: e.server_addr,
+        allow_restart_continuity: true,
         postmaster_start: e.postmaster_start,
         pgss_stats_reset: e.pgss_stats_reset,
         sampled_at: e.sampled_at,
@@ -439,6 +462,16 @@ fn split<C>(o: RowOutcome<C>) -> (Option<C>, Option<querywake_protocol::Interval
     match o {
         RowOutcome::Delta { counters, interval_override, .. } => (Some(counters), interval_override),
         RowOutcome::Baseline(_) => (None, None),
+    }
+}
+
+/// Relation rows carry no interval of their own, so a delta that covers only
+/// part of the sample interval (after a PG19+ per-relation reset) is dropped
+/// rather than reported as the whole interval's activity.
+fn whole_interval<C>(o: RowOutcome<C>) -> Option<C> {
+    match split(o) {
+        (counters, None) => counters,
+        (_, Some(_)) => None,
     }
 }
 

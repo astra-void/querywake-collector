@@ -38,6 +38,9 @@ pub struct EpochRead {
     pub database_oid: u32,
     pub database_name: String,
     pub in_recovery: bool,
+    /// Backend address as reported by PostgreSQL, used only locally for epochs.
+    pub server_addr: Option<std::net::IpAddr>,
+    pub session_safe: bool,
     pub pgss_stats_reset: Option<OffsetDateTime>,
     pub pgss_dealloc: Option<u64>,
 }
@@ -45,16 +48,19 @@ pub struct EpochRead {
 pub async fn read_epoch(conn: &mut PgConnection, caps: &Capabilities) -> Result<EpochRead, PgError> {
     let sysid =
         if caps.can_read_control_system { "(select system_identifier from pg_catalog.pg_control_system())::int8" } else { "null::int8" };
-    let (pgss_cols, pgss_from) = match (&caps.pgss_schema, caps.pgss_ready()) {
-        (Some(s), true) => {
-            ("i.dealloc::int8 as dealloc, i.stats_reset as pgss_reset".to_string(), format!(" cross join {s}.pg_stat_statements_info i"))
-        }
+    let (pgss_cols, pgss_from) = match (&caps.pgss_schema, caps.pgss_info_readable) {
+        (Some(s), true) => (
+            "i.dealloc::int8 as dealloc, i.stats_reset as pgss_reset".to_string(),
+            format!(" left join {s}.pg_stat_statements_info i on true"),
+        ),
         _ => ("null::int8 as dealloc, null::timestamptz as pgss_reset".to_string(), String::new()),
     };
     let sql = format!(
         "select clock_timestamp() as sampled_at, pg_postmaster_start_time() as pm, \
          current_setting('server_version_num')::int8 as v, d.oid::int8 as dboid, d.datname::text as dbname, \
-         pg_is_in_recovery() as rec, {sysid} as sysid, {pgss_cols} \
+         pg_is_in_recovery() as rec, pg_catalog.host(pg_catalog.inet_server_addr()) as addr, \
+         current_setting('transaction_read_only') = 'on' and current_setting('search_path') = 'pg_catalog' \
+           and current_setting('statement_timeout') <> '0' and current_setting('lock_timeout') <> '0' as safe, {sysid} as sysid, {pgss_cols} \
          from pg_catalog.pg_database d{pgss_from} where d.datname = current_database()"
     );
     let row = sqlx::query(audited(sql)).fetch_one(&mut *conn).await?;
@@ -66,6 +72,8 @@ pub async fn read_epoch(conn: &mut PgConnection, caps: &Capabilities) -> Result<
         database_oid: u32_req(&row, "dboid")?,
         database_name: opt_string(&row, "dbname")?.unwrap_or_default(),
         in_recovery: crate::decode::opt_bool(&row, "rec")?.unwrap_or(false),
+        server_addr: opt_string(&row, "addr")?.and_then(|addr| addr.parse().ok()),
+        session_safe: crate::decode::opt_bool(&row, "safe")? == Some(true),
         pgss_stats_reset: opt_ts(&row, "pgss_reset")?,
         pgss_dealloc: match opt_i64(&row, "dealloc")? {
             Some(_) => Some(u64_req(&row, "dealloc")?),

@@ -155,6 +155,10 @@ impl Shared {
         }
     }
 
+    pub fn is_connected(&self) -> bool {
+        self.connected.load(Ordering::Acquire)
+    }
+
     fn connection_lost(&self) {
         if self.connected.swap(false, Ordering::AcqRel) {
             tracing::warn!(endpoint = self.client.endpoint(), "connection lost; samplers paused until reconnected");
@@ -225,6 +229,9 @@ pub async fn supervise(shared: Arc<Shared>, cancel: CancellationToken) {
             let mut caps = discover(&mut conn).await?;
             set_collection(&mut caps.report, &shared.cfg, shared.mode);
             let epoch = read_epoch(&mut conn, &caps).await?;
+            if shared.mode == querywake_protocol::engine::ConnectionMode::Hosted && !epoch.session_safe {
+                return Err(querywake_postgres::PgError::Connection("monitoring session settings changed".into()));
+            }
             Ok::<_, querywake_postgres::PgError>((caps, epoch))
         };
         let result = tokio::select! {
@@ -238,12 +245,12 @@ pub async fn supervise(shared: Arc<Shared>, cancel: CancellationToken) {
                 let replacements = shared.client.session_replacements();
                 let replaced = replacements > shared.replacements_seen.swap(replacements, Ordering::AcqRel);
                 if replaced && was_connected {
-                    tracing::info!(endpoint = shared.client.endpoint(), "monitoring session replaced; capabilities re-discovered");
+                    tracing::info!("monitoring session replaced; capabilities re-discovered");
                 }
                 if !was_connected || changed || replaced {
                     if !was_connected {
                         tracing::info!(
-                            endpoint = shared.client.endpoint(),
+                            endpoint = if shared.mode == querywake_protocol::engine::ConnectionMode::Collector { shared.client.endpoint() } else { "<hosted>" },
                             server_version = caps.report.server_version_num,
                             pg_stat_statements = ?caps.report.pg_stat_statements,
                             pg_monitor = caps.report.role.pg_monitor,
@@ -389,12 +396,22 @@ pub async fn run_category(shared: Arc<Shared>, category: Category, cancel: Cance
         };
         if let Err(reason) = worker.supported(&caps) {
             if !unsupported_logged {
+                pending_missed = pending_missed.saturating_add(1);
                 tracing::info!(category = category.as_str(), reason, "category not collected on this server");
                 unsupported_logged = true;
             }
             continue;
         }
         unsupported_logged = false;
+
+        // A hosted gap is not a low-load interval or evidence of recovery.
+        // Retain cadence, but establish a fresh baseline after missed samples.
+        if pending_missed > 0
+            && shared.mode == querywake_protocol::engine::ConnectionMode::Hosted
+            && let Some(fresh) = Worker::new(category)
+        {
+            worker = fresh;
+        }
 
         // Bounded concurrency; waiting for a permit counts against the deadline.
         let started = Instant::now();
@@ -408,7 +425,7 @@ pub async fn run_category(shared: Arc<Shared>, category: Category, cancel: Cance
         let work = async {
             let mut conn = shared.client.acquire().await?;
             shared.note_session_replacements();
-            worker.collect(&mut conn, &caps, &shared.cfg).await
+            worker.collect_with_mode(&mut conn, &caps, &shared.cfg, shared.mode == querywake_protocol::engine::ConnectionMode::Hosted).await
         };
         let outcome = tokio::select! {
             () = cancel.cancelled() => break,
@@ -455,11 +472,13 @@ pub async fn run_category(shared: Arc<Shared>, category: Category, cancel: Cance
                 stats.failed.fetch_add(1, Ordering::Relaxed);
                 pending_missed = pending_missed.saturating_add(1);
                 tracing::warn!(category = category.as_str(), error = %e, sqlstate = e.sqlstate(), "collection failed");
-                if let Some(m) = e.server_message() {
-                    tracing::debug!(category = category.as_str(), server_message = m, "server error detail");
-                }
                 if e.is_connection_level() {
                     shared.connection_lost();
+                } else if matches!(
+                    e.class(),
+                    querywake_protocol::ErrorClass::PermissionDenied | querywake_protocol::ErrorClass::ObjectMissing
+                ) {
+                    shared.reconnect.notify_one();
                 }
             }
             Err(_) => {

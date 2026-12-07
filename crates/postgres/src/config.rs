@@ -68,6 +68,9 @@ pub struct ConnectionConfig {
     /// this is *added* to the bundled Mozilla roots, unlike libpq where
     /// `sslrootcert` replaces the system store.
     pub tls_root_cert: Option<PathBuf>,
+    /// Inline trust anchors for this connection. Takes precedence over the
+    /// legacy path; SQLx still includes its public roots and verifies the host.
+    pub tls_root_pem: Option<Vec<u8>>,
     pub connect_timeout: Duration,
     /// Server-side `statement_timeout` for every collector query.
     pub statement_timeout: Duration,
@@ -105,6 +108,7 @@ impl ConnectionConfig {
             url,
             tls_mode: None,
             tls_root_cert: None,
+            tls_root_pem: None,
             connect_timeout: Duration::from_secs(10),
             statement_timeout: Duration::from_secs(5),
             lock_timeout: Duration::from_millis(500),
@@ -156,13 +160,16 @@ impl ConnectionConfig {
             }
             opts = opts.hostaddr(ip);
         }
-        if let Some(ca) = &self.tls_root_cert {
+        if let Some(pem) = &self.tls_root_pem {
+            opts = opts.ssl_root_cert_from_pem(pem.clone());
+        } else if let Some(ca) = &self.tls_root_cert {
             opts = opts.ssl_root_cert(ca);
         }
         let ms = |d: Duration| d.as_millis().max(1).to_string();
         opts = opts
             .application_name(&self.application_name)
             .options([
+                ("search_path", "pg_catalog".to_string()),
                 // Defence in depth: the collector only issues SELECTs, but the
                 // session itself also refuses writes.
                 ("default_transaction_read_only", "on".to_string()),

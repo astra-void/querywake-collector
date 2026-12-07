@@ -104,9 +104,10 @@ const OPTIONAL_COLUMNS: &[(&str, &[&str])] = &[
             "total_autovacuum_time",
             "total_analyze_time",
             "total_autoanalyze_time",
+            "stats_reset",
         ],
     ),
-    ("pg_stat_user_indexes", &["last_idx_scan"]),
+    ("pg_stat_user_indexes", &["last_idx_scan", "stats_reset"]),
     ("pg_locks", &["waitstart"]),
     ("pg_stat_wal", &["wal_write", "wal_sync", "wal_write_time", "wal_sync_time", "wal_buffers_full"]),
     ("pg_stat_io", &["op_bytes", "read_bytes", "write_bytes", "extend_bytes"]),
@@ -135,6 +136,7 @@ pub struct Capabilities {
     /// Schema-qualified, quoted name of the pg_stat_statements function and
     /// info view, when the extension is ready.
     pub pgss_schema: Option<String>,
+    pub pgss_info_readable: bool,
     pub can_read_control_system: bool,
     pub can_call_blocking_pids: bool,
 }
@@ -280,13 +282,13 @@ pub async fn discover(conn: &mut PgConnection) -> Result<Capabilities, PgError> 
         .fetch_one(
             "select current_setting('server_version_num')::int8 as v, current_setting('server_version') as sv, \
              pg_is_in_recovery() as rec, r.rolsuper as su, \
-             pg_has_role(current_user, 'pg_monitor', 'USAGE') as mon, \
-             pg_has_role(current_user, 'pg_read_all_stats', 'USAGE') as ras, \
-             pg_has_role(current_user, 'pg_read_all_settings', 'USAGE') as rset, \
-             pg_has_role(current_user, 'pg_stat_scan_tables', 'USAGE') as sst, \
+             (select pg_has_role(current_user, oid, 'USAGE') from pg_roles where rolname = 'pg_monitor') as mon, \
+             (select pg_has_role(current_user, oid, 'USAGE') from pg_roles where rolname = 'pg_read_all_stats') as ras, \
+             (select pg_has_role(current_user, oid, 'USAGE') from pg_roles where rolname = 'pg_read_all_settings') as rset, \
+             (select pg_has_role(current_user, oid, 'USAGE') from pg_roles where rolname = 'pg_stat_scan_tables') as sst, \
              current_setting('default_transaction_read_only') = 'on' as ro, \
-             has_function_privilege('pg_catalog.pg_control_system()', 'execute') as ctl, \
-             has_function_privilege('pg_catalog.pg_blocking_pids(integer)', 'execute') as bpids \
+             has_function_privilege(to_regprocedure('pg_catalog.pg_control_system()'), 'execute') as ctl, \
+             has_function_privilege(to_regprocedure('pg_catalog.pg_blocking_pids(integer)'), 'execute') as bpids \
              from pg_roles r where r.rolname = current_user",
         )
         .await?;
@@ -345,6 +347,8 @@ pub async fn discover(conn: &mut PgConnection) -> Result<Capabilities, PgError> 
     .fetch_optional(&mut *conn)
     .await?;
     let mut pgss_schema = None;
+    let mut pgss_info_readable = false;
+    let mut pgss_info_denied = false;
     let pg_stat_statements = match ext {
         None => ExtensionState::NotInstalled,
         Some(r) => {
@@ -355,14 +359,34 @@ pub async fn discover(conn: &mut PgConnection) -> Result<Capabilities, PgError> 
             match sqlx::query(audited(probe)).fetch_optional(&mut *conn).await.map_err(PgError::from) {
                 Ok(_) => {
                     let cols = sqlx::query(
-                        "select a.attname::text as col from pg_attribute a join pg_class c on c.oid = a.attrelid \
+                        "select c.relname::text as view, a.attname::text as col, has_table_privilege(c.oid, 'select') as allowed \
+                         from pg_attribute a join pg_class c on c.oid = a.attrelid \
                          join pg_namespace n on n.oid = c.relnamespace \
-                         where n.nspname = $1 and c.relname = 'pg_stat_statements' and a.attnum > 0 and not a.attisdropped",
+                         where n.nspname = $1 and c.relname in ('pg_stat_statements','pg_stat_statements_info') \
+                           and a.attnum > 0 and not a.attisdropped",
                     )
                     .bind(&schema)
                     .fetch_all(&mut *conn)
                     .await?;
-                    let set = cols.iter().filter_map(|r| opt_string(r, "col").ok().flatten()).collect();
+                    let mut info = BTreeSet::new();
+                    let mut set = BTreeSet::new();
+                    for row in &cols {
+                        let Some(col) = opt_string(row, "col")? else { continue };
+                        match opt_string(row, "view")?.as_deref() {
+                            Some("pg_stat_statements") => {
+                                set.insert(col);
+                            }
+                            Some("pg_stat_statements_info") => {
+                                if opt_bool(row, "allowed")? == Some(true) {
+                                    info.insert(col);
+                                } else {
+                                    pgss_info_denied = true;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    pgss_info_readable = info.contains("stats_reset") && info.contains("dealloc");
                     columns.insert("pg_stat_statements".into(), set);
                     pgss_schema = Some(q);
                     ExtensionState::Ready { version }
@@ -425,6 +449,17 @@ pub async fn discover(conn: &mut PgConnection) -> Result<Capabilities, PgError> 
         Vec::new()
     };
     sources.push(SourceCapability { source: "pg_stat_statements".into(), availability: pgss_availability, missing_columns: pgss_missing });
+    sources.push(SourceCapability {
+        source: "pg_stat_statements_info".into(),
+        availability: if pgss_info_readable {
+            Availability::Available
+        } else if pgss_info_denied {
+            Availability::Unavailable(UnavailableReason::InsufficientPrivilege { required: "SELECT on pg_stat_statements_info".into() })
+        } else {
+            Availability::Unavailable(UnavailableReason::NotProvidedByServer)
+        },
+        missing_columns: Vec::new(),
+    });
     let fn_source = |name: &str, ok: bool| SourceCapability {
         source: name.into(),
         availability: if ok {
@@ -460,7 +495,7 @@ pub async fn discover(conn: &mut PgConnection) -> Result<Capabilities, PgError> 
         fingerprint: String::new(),
     };
     report.fingerprint = fingerprint(&report);
-    Ok(Capabilities { report, columns, pgss_schema, can_read_control_system, can_call_blocking_pids })
+    Ok(Capabilities { report, columns, pgss_schema, pgss_info_readable, can_read_control_system, can_call_blocking_pids })
 }
 
 /// Stable content hash of a report (with its own fingerprint field blanked).

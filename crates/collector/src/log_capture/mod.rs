@@ -1,10 +1,14 @@
 //! Bounded one-pass reader for operator-selected PostgreSQL jsonlog segments.
 //! Renames retain inode identity. Keep originals until acknowledged.
+mod formats;
+pub mod forward;
 mod project;
+mod provenance;
 
 use crate::{cloud, config::Config, plan_capture};
+use crate::qw_provenance::HorizonProbe;
 use querywake_postgres::{PgClient, sources::EpochRead};
-use querywake_protocol::observability::MEDIA_TYPE;
+use querywake_protocol::observability::{LogSignal, MEDIA_TYPE, NativeLogFormat};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -63,6 +67,8 @@ struct Checkpoints {
     binding: String,
     files: BTreeMap<String, Cursor>,
     continuity_gaps: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    horizon: Option<HorizonProbe>,
 }
 
 struct Store {
@@ -117,6 +123,7 @@ struct Counts {
     acknowledged: u32,
     conflicts: u32,
     expired: u32,
+    provenance_disabled: u32,
     wire_bytes: usize,
     deferred_files: u32,
     coverage_gaps_total: u64,
@@ -131,6 +138,7 @@ enum Receipt {
     Accepted,
     Conflict,
     Expired,
+    ProvenanceDisabled,
 }
 
 impl Sink<'_> {
@@ -146,7 +154,7 @@ impl Sink<'_> {
             .await
             .map_err(|_| "native event acknowledgement unavailable; replay the retained segment")?;
         let status = response.status().as_u16();
-        if matches!(status, 200 | 202 | 409 | 422) {
+        if matches!(status, 200 | 202 | 403 | 409 | 422) {
             let mut body = Vec::new();
             while let Some(chunk) = response.chunk().await.map_err(|_| "unreadable native event acknowledgement")? {
                 if body.len().saturating_add(chunk.len()) > 1024 {
@@ -159,6 +167,7 @@ impl Sink<'_> {
                 (200, Some("duplicate"), None) | (202, Some("accepted"), None) => return Ok(Receipt::Accepted),
                 (409, None, Some("event_conflict")) => return Ok(Receipt::Conflict),
                 (422, None, Some("event_expired")) => return Ok(Receipt::Expired),
+                (403, None, Some("provenance_disabled")) => return Ok(Receipt::ProvenanceDisabled),
                 _ => {}
             }
         }
@@ -174,16 +183,25 @@ async fn consume(
     data: &[u8],
     cursor: &mut Cursor,
     epoch: &EpochRead,
-    target: &str,
+    (target, format): (&str, NativeLogFormat),
     sink: Option<&Sink<'_>>,
     counts: &mut Counts,
+    binding: Option<(&PgClient, Option<&HorizonProbe>)>,
 ) -> Result<()> {
     let mut consumed = 0_usize;
     let mut outcome = Ok(());
-    for frame in data.split_inclusive(|&b| b == b'\n') {
+    while consumed < data.len() {
         if counts.selected >= SIGNAL_LIMIT || counts.records >= RECORD_COUNT_LIMIT {
             break;
         }
+        let Some(frame) = formats::frame(&data[consumed..], format) else {
+            increment(&mut counts.incomplete_tails);
+            if data.len().saturating_sub(consumed) >= SEGMENT_WINDOW as usize {
+                increment(&mut counts.oversize);
+                outcome = Err("native record boundary is outside the read limit; retain the segment and review it".into());
+            }
+            break;
+        };
         let complete = frame.ends_with(b"\n");
         if cursor.skipping_oversize || frame.len() > RECORD_LIMIT {
             if !cursor.skipping_oversize {
@@ -194,10 +212,30 @@ async fn consume(
             increment(&mut counts.incomplete_tails);
             break;
         } else {
-            match project::project(frame, epoch, target, OffsetDateTime::now_utc()) {
+            let converted;
+            let projected = if format.is_jsonlog() {
+                Some(frame)
+            } else {
+                converted = formats::json_projection(frame, format);
+                converted.as_deref()
+            };
+            match projected
+                .ok_or(())
+                .and_then(|raw| project::project_record(raw, epoch, target, OffsetDateTime::now_utc(), binding.is_some()))
+            {
                 Err(()) => increment(&mut counts.invalid),
                 Ok(None) => increment(&mut counts.unsupported_or_out_of_scope),
-                Ok(Some(event)) => {
+                Ok(Some(mut projected)) => {
+                    projected.event.log_format = format;
+                    if let (Some(record), Some((db, prior)), LogSignal::ExecutionProvenance { summary }) =
+                        (projected.provenance, binding, &mut projected.event.payload)
+                    {
+                        if counts.families.get("execution_provenance").copied().unwrap_or(0) >= provenance::MAX_PER_PASS {
+                            break;
+                        }
+                        provenance::bind(db, &record, prior, summary).await;
+                    }
+                    let event = projected.event;
                     increment(&mut counts.selected);
                     increment(counts.families.entry(event.payload.columns().0).or_default());
                     let bytes = serde_json::to_vec(&event)?;
@@ -207,6 +245,7 @@ async fn consume(
                             Ok(Receipt::Accepted) => increment(&mut counts.acknowledged),
                             Ok(Receipt::Conflict) => increment(&mut counts.conflicts),
                             Ok(Receipt::Expired) => increment(&mut counts.expired),
+                            Ok(Receipt::ProvenanceDisabled) => increment(&mut counts.provenance_disabled),
                             Err(e) => {
                                 outcome = Err(e);
                                 break;
@@ -227,9 +266,12 @@ async fn consume(
 
 /// Snapshot the file lengths before reading the server clock. Events from a new epoch
 /// or a different database cannot acquire the current epoch merely by arriving late.
-pub async fn run(config: &Path, paths: &[PathBuf], inspect: bool) -> Result<()> {
+pub async fn run(config: &Path, paths: &[PathBuf], inspect: bool, enable_provenance: bool, format: NativeLogFormat) -> Result<()> {
+    if enable_provenance && !format.is_jsonlog() {
+        return Err("execution provenance requires jsonlog".into());
+    }
     if paths.is_empty() || paths.len() > FILE_LIMIT {
-        return Err("supply one to eight native jsonlog segments".into());
+        return Err("supply one to eight native log segments of the same format".into());
     }
     let cfg = Config::load(config)?;
     let mut segments = Vec::new();
@@ -259,7 +301,8 @@ pub async fn run(config: &Path, paths: &[PathBuf], inspect: bool) -> Result<()> 
         let cc = cfg.cloud.as_ref().ok_or("log upload requires a configured cloud output")?;
         let db_binding = serde_json::json!([cfg.collector_id, cfg.target.name, epoch.system_identifier, epoch.database_oid, cc.endpoint]);
         let binding = hex::encode(Sha256::digest(db_binding.to_string()));
-        let opened = Store::open(cc.spool_dir.join("native-events-v1"))?;
+        let dir = if format.is_jsonlog() { "native-events-v1".into() } else { format!("native-events-v1-{}", format.key()) };
+        let opened = Store::open(cc.spool_dir.join(dir))?;
         state = opened.load(&binding)?;
         let missing = state.files.keys().filter(|key| !ids.contains(*key)).count();
         state.continuity_gaps = state.continuity_gaps.saturating_add(missing as u64);
@@ -267,6 +310,15 @@ pub async fn run(config: &Path, paths: &[PathBuf], inspect: bool) -> Result<()> 
         store = Some(opened);
         sink = Some(Sink { config: cc, http: cloud::http_client(cc)? });
     }
+    let prior = state.horizon.take();
+    if enable_provenance {
+        state.horizon = tokio::time::timeout(std::time::Duration::from_secs(1), provenance::probe(&db, &epoch))
+            .await
+            .ok()
+            .flatten()
+            .or_else(|| prior.clone());
+    }
+    let binding = enable_provenance.then_some((&db, prior.as_ref()));
     let mut counts = Counts::default();
     for (id, mut file, len) in segments {
         let cursor = state.files.entry(id).or_default();
@@ -277,7 +329,7 @@ pub async fn run(config: &Path, paths: &[PathBuf], inspect: bool) -> Result<()> 
         }
         let mut bytes = Vec::new();
         file.take(len.saturating_sub(cursor.position).min(SEGMENT_WINDOW)).read_to_end(&mut bytes)?;
-        let result = consume(&bytes, cursor, &epoch, &cfg.target.name, sink.as_ref(), &mut counts).await;
+        let result = consume(&bytes, cursor, &epoch, (&cfg.target.name, format), sink.as_ref(), &mut counts, binding).await;
         if cursor.position < len {
             increment(&mut counts.deferred_files);
         }
@@ -310,6 +362,8 @@ mod tests {
             database_oid: 5,
             database_name: "db".into(),
             in_recovery: false,
+            server_addr: None,
+            session_safe: true,
             pgss_stats_reset: None,
             pgss_dealloc: None,
         }
@@ -351,6 +405,38 @@ mod tests {
         assert!(project(&replay).is_err());
     }
     #[test]
+    fn provenance_requires_opt_in_and_native_location_and_projects_only_counts() {
+        let epoch = epoch();
+        let mut raw = fixture();
+        raw["file_name"] = "qw_provenance.c".into();
+        raw["func_name"] = "qwp_emit".into();
+        let pm = provenance::micros(epoch.postmaster_start);
+        let be = provenance::micros(datetime!(2026-01-01 00:01 UTC));
+        let end = be + 20_000_000;
+        let record = json!({"v":2,"sys":"8","pgv":170011,"pm":pm,"db":5,"role":42,"suser":42,"pid":10,
+          "be":be,"end":end,"dur_us":200,"lvl":0,"pl":0,"top":true,"qid":-3,"cmd":"select","dropped":1,"qdrop":0,"gq":4,
+          "nodes":[{"k":"Index","r":111111,"rk":"r","i":222222,"x":true}], "n":1, "trunc":false});
+        raw["message"] = format!("qw_provenance: {record}").into();
+        let project = |r: &Value, on| project::project_record(&serde_json::to_vec(r).unwrap(), &epoch, "db", epoch.sampled_at, on);
+        assert!(project(&raw, false).unwrap().is_none());
+        let projected = project(&raw, true).unwrap().unwrap();
+        let wire = serde_json::to_value(projected.event).unwrap();
+        assert!(wire["context_query_id"].is_null());
+        assert_eq!(wire["payload"]["summary"]["executed_nodes"], 1);
+        assert_eq!(wire["payload"]["summary"]["bound_nodes"], 0);
+        for private in ["111111", "222222", "PRIVATE_CANARY", "session_id", "qw_provenance.c"] {
+            assert!(!wire.to_string().contains(private));
+        }
+        let mut forged = raw.clone();
+        forged["file_name"] = "pl_exec.c".into();
+        assert!(project(&forged, true).is_err());
+        let mut record = record;
+        record["db"] = 6.into();
+        raw["message"] = format!("qw_provenance: {record}").into();
+        assert!(project(&raw, true).is_err());
+    }
+
+    #[test]
     fn verifies_full_native_deadlock_cycle_before_projecting_count() {
         let mut v = fixture();
         v["state_code"] = "40P01".into();
@@ -385,11 +471,12 @@ mod tests {
         let e = epoch();
         let mut c = Cursor::default();
         let mut n = Counts::default();
-        consume(b"{", &mut c, &e, "db", None, &mut n).await.unwrap();
+        let source = ("db", NativeLogFormat::Jsonlog);
+        consume(b"{", &mut c, &e, source, None, &mut n, None).await.unwrap();
         assert_eq!(c.position, 0);
-        consume(&vec![b'x'; RECORD_LIMIT + 1], &mut c, &e, "db", None, &mut n).await.unwrap();
+        consume(&vec![b'x'; RECORD_LIMIT + 1], &mut c, &e, source, None, &mut n, None).await.unwrap();
         assert!(c.skipping_oversize);
-        consume(b"{\"foo\":1}\n\xff\n", &mut c, &e, "db", None, &mut n).await.unwrap();
+        consume(b"{\"foo\":1}\n\xff\n", &mut c, &e, source, None, &mut n, None).await.unwrap();
         assert!(!c.skipping_oversize);
         assert_eq!((n.oversize, n.incomplete_tails, n.invalid, n.selected), (1, 1, 1, 0));
     }

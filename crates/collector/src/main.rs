@@ -1,6 +1,6 @@
 //! `querywake` — PostgreSQL performance telemetry collector.
 
-use querywake_collector::{config, export, runtime};
+use querywake_collector::{availability_gate, config, export, runtime};
 
 use clap::{Parser, Subcommand};
 use config::Config;
@@ -34,6 +34,21 @@ enum Command {
         /// SIGINT/SIGTERM still stop it earlier.
         #[arg(long)]
         duration_secs: Option<u64>,
+        /// Optional customer-local availability lease; never connects without fresh active evidence.
+        #[arg(long)]
+        active_lease_file: Option<PathBuf>,
+    },
+    /// Host and container observability (Linux; opt-in, docs/host.md).
+    #[cfg(unix)]
+    Host {
+        #[arg(long, short)]
+        config: PathBuf,
+        /// Print reports as JSON lines instead of uploading them.
+        #[arg(long)]
+        inspect: bool,
+        /// Stop after this many reports (verification and tests).
+        #[arg(long)]
+        count: Option<u64>,
     },
     /// Connect once, discover capabilities and print them as JSON.
     Probe {
@@ -45,7 +60,7 @@ enum Command {
         #[command(subcommand)]
         action: PlanAction,
     },
-    /// Project native PostgreSQL JSON logs from explicitly supplied local regular files.
+    /// Project native PostgreSQL logs from explicitly supplied local regular files.
     #[cfg(unix)]
     Logs {
         #[arg(short, long)]
@@ -53,7 +68,28 @@ enum Command {
         /// Count signals locally, starting at byte zero, without advancing upload checkpoints.
         #[arg(long)]
         inspect: bool,
+        /// Collect optional qw_provenance summaries for an authorized source.
+        #[arg(long)]
+        provenance: bool,
+        /// File format. CSV and text require the documented verbose native profile.
+        #[arg(long, value_enum, default_value_t = PgLogFormat::Jsonlog)]
+        format: PgLogFormat,
         /// One to eight retained segments from the configured cluster, oldest first.
+        #[arg(required = true, num_args = 1..=8)]
+        files: Vec<PathBuf>,
+    },
+    /// Forward opt-in application or exported journal/container/syslog records.
+    #[cfg(unix)]
+    LogForward {
+        #[arg(short, long)]
+        config: PathBuf,
+        #[arg(long)]
+        source_config: PathBuf,
+        #[arg(long, conflicts_with = "watch")]
+        inspect: bool,
+        #[arg(long)]
+        watch: bool,
+        /// Paths must remain available across restarts; include uncompressed rotated segments.
         #[arg(required = true, num_args = 1..=8)]
         files: Vec<PathBuf>,
     },
@@ -62,6 +98,22 @@ enum Command {
         #[arg(required = true)]
         input: Vec<PathBuf>,
     },
+}
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum PgLogFormat {
+    Jsonlog,
+    Csvlog,
+    Text,
+}
+impl From<PgLogFormat> for querywake_protocol::observability::NativeLogFormat {
+    fn from(v: PgLogFormat) -> Self {
+        match v {
+            PgLogFormat::Jsonlog => Self::Jsonlog,
+            PgLogFormat::Csvlog => Self::Csvlog,
+            PgLogFormat::Text => Self::Text,
+        }
+    }
 }
 
 #[derive(Subcommand, Debug)]
@@ -94,11 +146,17 @@ async fn plan(action: PlanAction) -> Result<(), AnyError> {
 fn init_tracing(format: &str) {
     let filter =
         tracing_subscriber::EnvFilter::try_from_env("QUERYWAKE_LOG").unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    let builder = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr);
+    use tracing_subscriber::Layer;
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+    // Driver output can contain untrusted PostgreSQL notices and query text.
+    let no_driver = tracing_subscriber::filter::filter_fn(|meta| !meta.target().starts_with("sqlx"));
+    let registry = tracing_subscriber::registry().with(filter);
+    let layer = tracing_subscriber::fmt::layer().with_writer(std::io::stderr);
     if format == "json" {
-        builder.json().init();
+        registry.with(layer.json().with_filter(no_driver)).init();
     } else {
-        builder.init();
+        registry.with(layer.with_filter(no_driver)).init();
     }
 }
 
@@ -114,18 +172,32 @@ fn main() -> ExitCode {
     };
     let result = runtime.block_on(async {
         match cli.command {
-            Command::Collect { config, duration_secs } => collect(&config, duration_secs).await,
+            Command::Collect { config, duration_secs, active_lease_file } => {
+                collect(&config, duration_secs, active_lease_file.as_deref()).await
+            }
             Command::Probe { config } => probe(&config).await,
+            #[cfg(unix)]
+            Command::Host { config, inspect, count } => host(&config, inspect, count).await,
             Command::Plan { action } => plan(action).await,
             #[cfg(unix)]
-            Command::Logs { config, inspect, files } => querywake_collector::log_capture::run(&config, &files, inspect).await,
+            Command::Logs { config, inspect, provenance, format, files } => {
+                querywake_collector::log_capture::run(&config, &files, inspect, provenance, format.into()).await
+            }
+            #[cfg(unix)]
+            Command::LogForward { config, source_config, inspect, watch, files } => {
+                querywake_collector::log_capture::forward::run(&config, &source_config, &files, inspect, watch).await
+            }
             Command::Validate { input } => validate(&input),
         }
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            tracing::error!(error = %e, "fatal");
+            if let Some(pg) = e.downcast_ref::<querywake_postgres::PgError>() {
+                report_postgres_failure(pg);
+            } else {
+                tracing::error!(error = %e, "fatal");
+            }
             ExitCode::FAILURE
         }
     }
@@ -133,14 +205,116 @@ fn main() -> ExitCode {
 
 type AnyError = Box<dyn std::error::Error + Send + Sync>;
 
+fn report_postgres_failure(error: &querywake_postgres::PgError) {
+    use querywake_postgres::PgError;
+    let (category, next_action) = match error {
+        PgError::Database { sqlstate } if sqlstate.starts_with("28") => (
+            "postgres_authentication",
+            "Check the monitoring role, database password and provider-specific username in the configured secret.",
+        ),
+        PgError::Database { sqlstate } if sqlstate == "42501" => {
+            ("postgres_permissions", "Ask the database administrator to verify CONNECT and the provider's documented statistics grant.")
+        }
+        PgError::Database { sqlstate } if sqlstate == "53300" => {
+            ("postgres_capacity", "Check available provider connections and reduce concurrent collectors before retrying.")
+        }
+        PgError::Tls(_) => ("postgres_tls", "Check the endpoint hostname and CA from this host. Keep certificate verification enabled."),
+        PgError::Config(_) => ("postgres_configuration", "Check the configured PostgreSQL secret source and connection options."),
+        PgError::Decode { .. } | PgError::Value(_) => {
+            ("postgres_data_quality", "Check the supported server major and report the failing capability to support.")
+        }
+        _ => (
+            "postgres_connectivity",
+            "Check the database name, private DNS, port and reachability from the collector host, then rerun probe.",
+        ),
+    };
+    tracing::error!(category, next_action, sqlstate = error.sqlstate(), "PostgreSQL check failed");
+}
+
+#[cfg(unix)]
+async fn host(config_path: &std::path::Path, inspect: bool, count: Option<u64>) -> Result<(), AnyError> {
+    let cfg = Config::load(config_path)?;
+    let identity =
+        CollectorIdentity { collector_id: cfg.collector_id.clone(), instance_id: instance_id(), version: env!("CARGO_PKG_VERSION").into() };
+    let stop = CancellationToken::new();
+    let s = stop.clone();
+    tokio::spawn(async move {
+        wait_for_signal().await;
+        s.cancel();
+    });
+    querywake_collector::host::run(&cfg, identity, inspect, count, stop).await.map_err(Into::into)
+}
+
 fn instance_id() -> String {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let mixed = (nanos as u64) ^ querywake_postgres::backoff::entropy_seed().rotate_left(17);
     format!("{mixed:016x}")
 }
 
-async fn collect(config_path: &std::path::Path, duration_secs: Option<u64>) -> Result<(), AnyError> {
+async fn collect(config_path: &std::path::Path, duration_secs: Option<u64>, lease_file: Option<&std::path::Path>) -> Result<(), AnyError> {
     let cfg = Config::load(config_path)?;
+    let stop = CancellationToken::new();
+    let signal_stop = stop.clone();
+    let overall_duration = lease_file.and(duration_secs);
+    let watcher = tokio::spawn(async move {
+        match overall_duration {
+            Some(s) => tokio::select! {
+                () = wait_for_signal() => {}
+                () = wall_clock_deadline(std::time::Duration::from_secs(s)) => {}
+            },
+            None => wait_for_signal().await,
+        }
+        signal_stop.cancel();
+    });
+    let result = if let Some(file) = lease_file {
+        let mut last_state = None;
+        loop {
+            if stop.is_cancelled() {
+                break Ok(());
+            }
+            let state = availability_gate::read(file, &cfg.target.name);
+            if Some(state) != last_state {
+                tracing::info!(state = ?state, "collector availability gate");
+                last_state = Some(state);
+            }
+            let delay = if state == availability_gate::ComputeState::Active {
+                // Reload connection credentials for each burst; ordinary
+                // entitlement and ingestion checks still apply.
+                let burst_cfg = match Config::load(config_path) {
+                    Ok(cfg) => cfg,
+                    Err(e) => break Err(e.into()),
+                };
+                let cooldown = burst_cfg.availability.cooldown.0;
+                if let Err(e) = collect_window(burst_cfg, &stop, Some(file), None).await {
+                    break Err(e);
+                }
+                cooldown
+            } else {
+                availability_gate::REFRESH
+            };
+            tokio::select! {
+                () = stop.cancelled() => break Ok(()),
+                () = tokio::time::sleep(delay) => {}
+            }
+        }
+    } else {
+        collect_window(cfg, &stop, None, duration_secs).await
+    };
+    watcher.abort();
+    result
+}
+
+async fn collect_window(
+    cfg: Config,
+    stop: &CancellationToken,
+    lease: Option<&std::path::Path>,
+    duration_secs: Option<u64>,
+) -> Result<(), AnyError> {
+    if let Some(file) = lease
+        && availability_gate::read(file, &cfg.target.name) != availability_gate::ComputeState::Active
+    {
+        return Ok(());
+    }
     let conn_cfg = cfg.connection()?;
     let client = querywake_postgres::PgClient::new(&conn_cfg)?;
     // Outputs: local NDJSON and/or the cloud spool + uploader.
@@ -181,12 +355,21 @@ async fn collect(config_path: &std::path::Path, duration_secs: Option<u64>) -> R
         }
     }
 
-    match duration_secs {
-        Some(s) => tokio::select! {
-            () = wait_for_signal() => {}
-            () = wall_clock_deadline(std::time::Duration::from_secs(s)) => {}
-        },
-        None => wait_for_signal().await,
+    let gate = async {
+        if let Some(file) = lease {
+            tokio::select! {
+                () = availability_gate::until_inactive(file, &shared.cfg.target.name) => {}
+                () = wall_clock_deadline(shared.cfg.availability.max_burst.0) => {}
+            }
+        } else if let Some(s) = duration_secs {
+            wall_clock_deadline(std::time::Duration::from_secs(s)).await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    tokio::select! {
+        () = stop.cancelled() => {}
+        () = gate => {}
     }
     tracing::info!("shutting down");
     cancel.cancel();
@@ -300,8 +483,30 @@ async fn probe(config_path: &std::path::Path) -> Result<(), AnyError> {
     let epoch = querywake_postgres::sources::read_epoch(&mut conn, &caps).await?;
     drop(conn);
     client.close().await;
+    use querywake_protocol::capability::ExtensionState;
+    let mut diagnostics = Vec::new();
+    let statement_diagnostic = match caps.report.pg_stat_statements {
+        ExtensionState::NotInstalled => {
+            Some(("extension_missing", "Ask an administrator to create pg_stat_statements in the monitored database."))
+        }
+        ExtensionState::InstalledNotLoaded { .. } => Some((
+            "extension_not_loaded",
+            "Ask an administrator to check shared_preload_libraries and the provider's restart requirements.",
+        )),
+        ExtensionState::Unknown { .. } => {
+            Some(("extension_unverified", "Check access to the pg_stat_statements schema and view, then rerun probe."))
+        }
+        ExtensionState::Ready { .. } => None,
+    };
+    if let Some((category, next_action)) = statement_diagnostic {
+        diagnostics.push(serde_json::json!({"category": category, "evidence": "pg_stat_statements", "next_action": next_action}));
+    }
+    if caps.report.role.is_superuser || !caps.report.role.pg_read_all_stats {
+        diagnostics.push(serde_json::json!({"category": "monitoring_role", "evidence": "role privileges", "next_action": "Use a dedicated non-superuser monitoring role with the provider's documented statistics grant."}));
+    }
     let out = serde_json::json!({
         "capabilities": caps.report,
+        "diagnostics": diagnostics,
         "statement_window_metrics": querywake_protocol::statement_metrics::WINDOW_METRICS,
         "engine_capabilities": querywake_protocol::engine::postgres_capabilities(&caps.report),
         "postmaster_start_time": epoch.postmaster_start.to_string(),

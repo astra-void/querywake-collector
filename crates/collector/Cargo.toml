@@ -19,6 +19,7 @@ querywake-protocol.workspace = true
 querywake-postgres.workspace = true
 querywake-normalization.workspace = true
 querywake-plans.workspace = true
+sqlx.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
@@ -36,9 +37,11 @@ rustls-pki-types.workspace = true
 zstd.workspace = true
 flate2.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }
+
 [dev-dependencies]
 proptest.workspace = true
-sqlx.workspace = true
 
 [lints]
 workspace = true

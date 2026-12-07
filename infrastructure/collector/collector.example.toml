@@ -22,3 +22,9 @@ max_spool_bytes = 268435456          # 256 MiB, in bytes
 [limits]
 max_statements = 500                 # statement rows per sample (top by total time);
                                      # the server may lower it to your plan's limit
+
+# Optional with collect --active-lease-file. Set the cooldown for the
+# provider's idle threshold. Sampling windows can still extend compute uptime.
+# [availability]
+# max_burst = "15m"                    # from 1m to 15m
+# cooldown = "10m"                     # from 10m to 24h

@@ -18,6 +18,11 @@ pub struct EpochSnapshot {
     pub system_identifier: Option<u64>,
     pub server_version_num: u32,
     pub database_oid: u32,
+    pub in_recovery: bool,
+    pub server_addr: Option<std::net::IpAddr>,
+    /// Managed proxy routing and failover may preserve cluster IDs even
+    /// while changing physical nodes. Hosted polling never bridges restart.
+    pub allow_restart_continuity: bool,
     pub postmaster_start: OffsetDateTime,
     /// `pg_stat_statements_info.stats_reset`, when the extension is usable.
     pub pgss_stats_reset: Option<OffsetDateTime>,
@@ -67,10 +72,22 @@ pub fn classify(prev: Option<&EpochSnapshot>, cur: &EpochSnapshot) -> Transition
     if prev.database_oid != cur.database_oid {
         return Transition::SourceChanged("database oid changed".into());
     }
+    if prev.in_recovery != cur.in_recovery {
+        return Transition::SourceChanged("primary/replica role changed".into());
+    }
+    if prev.server_addr != cur.server_addr {
+        return Transition::SourceChanged("backend address changed".into());
+    }
+    if prev.system_identifier.is_some() != cur.system_identifier.is_some() {
+        return Transition::SourceChanged("backend identity visibility changed".into());
+    }
     if cur.sampled_at <= prev.sampled_at {
         return Transition::ClockAnomaly;
     }
     if prev.postmaster_start != cur.postmaster_start {
+        if !prev.allow_restart_continuity || !cur.allow_restart_continuity {
+            return Transition::SourceChanged("hosted backend lifetime changed".into());
+        }
         let continuity = match (prev.pgss_stats_reset, cur.pgss_stats_reset) {
             (Some(a), Some(b)) if a == b => RestartContinuity::Preserved,
             (Some(_), Some(_)) => RestartContinuity::Reset,
@@ -99,6 +116,9 @@ mod tests {
             system_identifier: Some(1),
             server_version_num: 170_005,
             database_oid: 5,
+            in_recovery: false,
+            server_addr: None,
+            allow_restart_continuity: true,
             postmaster_start: datetime!(2026-01-01 00:00 UTC),
             pgss_stats_reset: Some(datetime!(2026-01-01 00:00 UTC)),
             sampled_at: datetime!(2026-01-01 01:00 UTC),
@@ -116,6 +136,24 @@ mod tests {
         assert!(matches!(classify(Some(&prev), &cur), Transition::Restarted { continuity: RestartContinuity::Reset, .. }));
         cur.pgss_stats_reset = None;
         assert!(matches!(classify(Some(&prev), &cur), Transition::Restarted { continuity: RestartContinuity::Unverifiable, .. }));
+    }
+
+    #[test]
+    fn managed_promotion_suspend_and_reader_reroute_cut_the_epoch() {
+        let mut prev = snap();
+        prev.allow_restart_continuity = false;
+        prev.system_identifier = None;
+        prev.server_addr = "10.0.0.1".parse().ok();
+        let mut resumed = prev.clone();
+        resumed.sampled_at = datetime!(2026-01-01 02:00 UTC);
+        resumed.postmaster_start = datetime!(2026-01-01 01:55 UTC);
+        assert!(!classify(Some(&prev), &resumed).allows_deltas(), "a similar pgss reset time does not prove backend continuity");
+        resumed.postmaster_start = prev.postmaster_start;
+        resumed.server_addr = "10.0.0.2".parse().ok();
+        assert!(!classify(Some(&prev), &resumed).allows_deltas(), "load-balanced readers can share a cluster ID");
+        resumed.server_addr = prev.server_addr;
+        resumed.in_recovery = true;
+        assert!(!classify(Some(&prev), &resumed).allows_deltas());
     }
 
     #[test]

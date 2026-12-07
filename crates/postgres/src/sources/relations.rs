@@ -21,6 +21,8 @@ pub struct TableRead {
     pub name: String,
     pub counters: TableCounters,
     pub gauges: TableGauges,
+    /// Per-relation reset time (PG19+; `None` before the first reset or on older majors).
+    pub stats_reset: Option<OffsetDateTime>,
 }
 
 #[derive(Clone, Debug)]
@@ -32,6 +34,8 @@ pub struct IndexRead {
     pub counters: IndexCounters,
     pub size_estimate_bytes: Option<u64>,
     pub last_idx_scan: Option<OffsetDateTime>,
+    /// Per-index reset time (PG19+).
+    pub stats_reset: Option<OffsetDateTime>,
     /// Structural metadata; column names are filled only when requested.
     pub definition: Option<IndexDefinition>,
 }
@@ -46,14 +50,14 @@ pub async fn read_tables(conn: &mut PgConnection, caps: &Capabilities, limit: u3
             "select relid,schemaname,relname,seq_scan,seq_tup_read,idx_scan,idx_tup_fetch,n_tup_ins,n_tup_upd,n_tup_del,n_tup_hot_upd,n_tup_newpage_upd,
             vacuum_count,autovacuum_count,analyze_count,autoanalyze_count,heap_blks_read,heap_blks_hit,idx_blks_read,idx_blks_hit,
             toast_blks_read,toast_blks_hit,total_vacuum_time,total_autovacuum_time,total_analyze_time,total_autoanalyze_time,
-            n_live_tup,n_dead_tup,n_mod_since_analyze,n_ins_since_vacuum,last_vacuum,last_autovacuum,last_analyze,last_autoanalyze,last_seq_scan,last_idx_scan,relpages,
+            n_live_tup,n_dead_tup,n_mod_since_analyze,n_ins_since_vacuum,last_vacuum,last_autovacuum,last_analyze,last_autoanalyze,last_seq_scan,last_idx_scan,stats_reset,relpages,
             case when q.ordinal <= 64 and q.relkind='r' and q.relpersistence='p' and not q.relhassubclass and not q.relispartition and q.relfilenode<>0 and not exists(select from pg_catalog.pg_inherits where inhrelid=q.relid::oid) then {maintenance} end as maintenance from (select selected.*,row_number() over (order by activity desc,relid) as ordinal from (select cl.relfilenode, cl.relkind, cl.relpersistence, cl.relhassubclass, cl.relispartition, cl.reloptions, cl.reltuples, cl.relpages as catalog_pages, {frozen} as frozen_pages, cl.relfrozenxid, cl.relminmxid, (t.seq_scan + coalesce(t.idx_scan, 0) + t.n_tup_ins + t.n_tup_upd + t.n_tup_del) as activity,t.relid::int8 as relid, t.schemaname::text as schemaname, t.relname::text as relname, \
            t.seq_scan, t.seq_tup_read, t.idx_scan, t.idx_tup_fetch, t.n_tup_ins, t.n_tup_upd, t.n_tup_del, \
            t.n_tup_hot_upd, {newpage}, t.vacuum_count, t.autovacuum_count, t.analyze_count, t.autoanalyze_count, \
            io.heap_blks_read, io.heap_blks_hit, io.idx_blks_read, io.idx_blks_hit, io.toast_blks_read, io.toast_blks_hit, \
            {tvt}, {tavt}, {tat}, {taat}, \
            t.n_live_tup, t.n_dead_tup, t.n_mod_since_analyze, {nisv}, \
-           t.last_vacuum, t.last_autovacuum, t.last_analyze, t.last_autoanalyze, {lss}, {lis}, \
+           t.last_vacuum, t.last_autovacuum, t.last_analyze, t.last_autoanalyze, {lss}, {lis}, {sr}, \
            case when cl.reltuples < 0 then null else cl.relpages::int8 end as relpages \
          from pg_catalog.pg_stat_user_tables t \
          join pg_catalog.pg_statio_user_tables io on io.relid = t.relid \
@@ -69,10 +73,11 @@ pub async fn read_tables(conn: &mut PgConnection, caps: &Capabilities, limit: u3
             nisv = c("n_ins_since_vacuum", "int8"),
             lss = c("last_seq_scan", "timestamptz"),
             lis = c("last_idx_scan", "timestamptz"),
+            sr = c("stats_reset", "timestamptz"),
             lim = u64::from(limit) + 1,
         )
     };
-    let supported = (14..=18).contains(&(caps.report.server_version_num / 10000)) && !caps.report.in_recovery;
+    let supported = querywake_protocol::postgres_version::analysis_verified(caps.report.server_version_num) && !caps.report.in_recovery;
     let detail = if supported { include_str!("maintenance.sql") } else { "null::text" };
     let (rows, maintenance_error) = match sqlx::query(audited(sql(detail))).fetch_all(&mut *conn).await {
         Err(err) if supported && err.as_database_error().is_some_and(|e| matches!(e.code().as_deref(), Some("42501" | "42883"))) => {
@@ -130,6 +135,7 @@ pub async fn read_tables(conn: &mut PgConnection, caps: &Capabilities, limit: u3
                 last_seq_scan: opt_ts(r, "last_seq_scan")?,
                 last_idx_scan: opt_ts(r, "last_idx_scan")?,
             },
+            stats_reset: opt_ts(r, "stats_reset")?,
         });
     }
     Ok(bound(out, limit))
@@ -165,7 +171,7 @@ pub async fn read_index_inventory(
     let sql = format!(
         "select i.indexrelid::int8 as indexrelid, i.relid::int8 as relid, i.schemaname::text as schemaname, \
            i.indexrelname::text as indexrelname, i.idx_scan, i.idx_tup_read, i.idx_tup_fetch, \
-           io.idx_blks_read, io.idx_blks_hit, {lis}, case when cl.reltuples < 0 then null else cl.relpages::int8 end as relpages, \
+           io.idx_blks_read, io.idx_blks_hit, {lis}, {sr}, case when cl.reltuples < 0 then null else cl.relpages::int8 end as relpages, \
            am.amname::text as amname, x.indisunique, x.indisprimary, x.indisexclusion, x.indisvalid, \
            (x.indpred is not null) as is_partial, (x.indexprs is not null) as has_expressions, \
            x.indnkeyatts::int4 as nkeyatts, array(select unnest(x.indkey::int2[])) as indkey, \
@@ -189,6 +195,7 @@ pub async fn read_index_inventory(
         },
         lis =
             if caps.has_column("pg_stat_user_indexes", "last_idx_scan") { "i.last_idx_scan" } else { "null::timestamptz as last_idx_scan" },
+        sr = if caps.has_column("pg_stat_user_indexes", "stats_reset") { "i.stats_reset" } else { "null::timestamptz as stats_reset" },
         lim = u64::from(limit) + 1,
     );
     let mut query = sqlx::query(audited(sql));
@@ -213,6 +220,7 @@ pub async fn read_index_inventory(
             },
             size_estimate_bytes: opt_u64(r, "relpages")?.and_then(|p| p.checked_mul(block)),
             last_idx_scan: opt_ts(r, "last_idx_scan")?,
+            stats_reset: opt_ts(r, "stats_reset")?,
             definition: Some(index_definition(r)?),
         });
     }

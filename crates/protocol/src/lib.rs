@@ -19,9 +19,11 @@ pub mod batch;
 pub mod capability;
 pub mod codec;
 pub mod engine;
+pub mod infra;
 pub mod metrics;
 pub mod observability;
 pub mod plan_capture;
+pub mod postgres_version;
 pub mod quality;
 pub mod statement_metrics;
 pub mod units;
@@ -49,3 +51,5 @@ impl ProtocolVersion {
         self.major == other.major
     }
 }
+
+pub mod logs;

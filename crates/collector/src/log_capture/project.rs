@@ -1,5 +1,7 @@
 //! Project only native verbose jsonlog origins. Diagnostic text is never returned.
+use super::provenance::{micros, summarize};
 use crate::plan_capture::pg_time;
+use crate::qw_provenance::{self as qwp, LogLine};
 use querywake_postgres::sources::EpochRead;
 use querywake_protocol::observability::{LogSignal, NativeEvent};
 use serde::Deserialize;
@@ -86,7 +88,18 @@ impl Record {
     }
 }
 
-pub(super) fn project(raw: &[u8], epoch: &EpochRead, target: &str, observed_at: OffsetDateTime) -> Result<Option<NativeEvent>, ()> {
+pub(super) struct Projection {
+    pub event: NativeEvent,
+    pub provenance: Option<qwp::Record>,
+}
+
+pub(super) fn project_record(
+    raw: &[u8],
+    epoch: &EpochRead,
+    target: &str,
+    observed_at: OffsetDateTime,
+    provenance: bool,
+) -> Result<Option<Projection>, ()> {
     let r: Record = serde_json::from_slice(raw).map_err(|_| ())?;
     if r.application_name.as_deref() == Some("querywake-collector")
         || r.dbname.as_deref() != Some(&epoch.database_name)
@@ -94,7 +107,20 @@ pub(super) fn project(raw: &[u8], epoch: &EpochRead, target: &str, observed_at: 
     {
         return Ok(None);
     }
-    let Some(payload) = r.signal() else { return Ok(None) };
+    let mut provenance_record = None;
+    let payload = if provenance && r.message.starts_with(qwp::PREFIX) {
+        if epoch.in_recovery {
+            return Ok(None);
+        }
+        let mut records = qwp::intake(&[serde_json::from_slice::<LogLine>(raw).map_err(|_| ())?]);
+        let record = records.accepted.pop().ok_or(())?.record;
+        let summary = summarize(&record);
+        provenance_record = Some(record);
+        LogSignal::ExecutionProvenance { summary }
+    } else {
+        let Some(payload) = r.signal() else { return Ok(None) };
+        payload
+    };
     let occurred_at = pg_time(&r.timestamp).ok_or(())?;
     let session_start = pg_time(&r.session_start).ok_or(())?;
     if r.pid == 0
@@ -108,6 +134,45 @@ pub(super) fn project(raw: &[u8], epoch: &EpochRead, target: &str, observed_at: 
         return Err(());
     }
     let system_identifier = epoch.system_identifier.ok_or(())?.to_string();
+    if let Some(p) = &provenance_record
+        && (p.sys != system_identifier
+            || p.pm != micros(epoch.postmaster_start)
+            || p.db != epoch.database_oid
+            || p.pgv != epoch.server_version_num
+            || p.be < p.pm
+            || p.end < p.be
+            || p.end > micros(occurred_at).saturating_add(1000)
+            || micros(occurred_at).saturating_sub(p.end) > 1_000_000
+            || p.role == 0
+            || p.suser == 0
+            || p.lvl < 0
+            || p.pl < 0
+            || p.dur_us < -1
+            || p.nodes.len() > p.n as usize
+            || p.qdrop.is_some_and(|n| n > p.dropped)
+            || !matches!(p.cmd.as_str(), "select" | "insert" | "update" | "delete" | "merge" | "other")
+            || p.nodes.iter().any(|n| {
+                n.r == 0
+                    || !matches!(n.rk.as_str(), "r" | "p" | "m" | "v" | "f" | "t" | "S" | "i" | "I" | "c" | "?")
+                    || !matches!(
+                        n.k.as_str(),
+                        "Seq"
+                            | "Sample"
+                            | "Index"
+                            | "IndexOnly"
+                            | "BitmapIndex"
+                            | "BitmapHeap"
+                            | "Tid"
+                            | "TidRange"
+                            | "Foreign"
+                            | "Custom"
+                            | "Modify"
+                    )
+                    || (n.i != 0) != matches!(n.k.as_str(), "Index" | "IndexOnly" | "BitmapIndex")
+            }))
+    {
+        return Err(());
+    }
     let identity = serde_json::json!([
         system_identifier,
         epoch.database_oid,
@@ -117,6 +182,7 @@ pub(super) fn project(raw: &[u8], epoch: &EpochRead, target: &str, observed_at: 
     ]);
     let event = NativeEvent {
         version: 1,
+        log_format: Default::default(),
         target: target.to_owned(),
         system_identifier,
         database_oid: epoch.database_oid,
@@ -128,11 +194,16 @@ pub(super) fn project(raw: &[u8], epoch: &EpochRead, target: &str, observed_at: 
         context_query_id: r
             .query_id
             .and_then(|n| n.as_i64().or_else(|| n.as_u64().map(|v| i64::from_ne_bytes(v.to_ne_bytes()))))
-            .filter(|&n| n != 0),
+            .filter(|&n| n != 0 && provenance_record.is_none()),
         payload,
     };
     if !event.valid_at(observed_at) {
         return Err(());
     }
-    Ok(Some(event))
+    Ok(Some(Projection { event, provenance: provenance_record }))
+}
+
+#[cfg(test)]
+pub(super) fn project(raw: &[u8], epoch: &EpochRead, target: &str, now: OffsetDateTime) -> Result<Option<NativeEvent>, ()> {
+    Ok(project_record(raw, epoch, target, now, false)?.map(|p| p.event))
 }

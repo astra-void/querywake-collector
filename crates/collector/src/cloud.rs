@@ -838,16 +838,40 @@ async fn upload_one(cfg: &CloudConfig, spool: &Spool, client: &reqwest::Client, 
         match status.as_u16() {
             401 => {
                 spool.stats.auth_failures.fetch_add(1, Relaxed);
+                tracing::warn!(
+                    category = "upload_authentication",
+                    http_status = 401,
+                    "Verify the collector credential is active and replace its secret file if needed. Spool retained."
+                );
                 Attempt::Paused(Duration::from_secs(300))
             }
-            403 => Attempt::Paused(Duration::from_secs(900)),
+            403 => {
+                // The response can come from a proxy or a mistaken endpoint. Log only recognized codes.
+                let (category, next_action) = if code == "collector_unsupported" {
+                    ("collector_unsupported", "Install a compatible collector release shown in the console.")
+                } else {
+                    ("upload_forbidden", "Check the database is active and the collector and signal are enrolled in the console.")
+                };
+                tracing::warn!(category, next_action, http_status = 403, "upload refused; spool retained");
+                Attempt::Paused(Duration::from_secs(900))
+            }
             400 | 413 | 415 | 422 => Attempt::DeadLetter(match code.as_str() {
                 "unsupported_protocol" => "unsupported_protocol",
                 "payload_too_large" => "payload_too_large",
                 "invalid_batch" => "invalid_batch",
                 _ => "bad_request",
             }),
-            429 | 503 => Attempt::Retry(retry_after.unwrap_or(Duration::from_secs(5))),
+            429 | 503 => {
+                let wait = retry_after.unwrap_or(Duration::from_secs(5));
+                let category = if status.as_u16() == 429 { "upload_rate_limit" } else { "upload_capacity" };
+                tracing::warn!(
+                    category,
+                    http_status = status.as_u16(),
+                    retry_after_seconds = wait.as_secs(),
+                    "spool retained; let the collector retry and check service status if this persists"
+                );
+                Attempt::Retry(wait)
+            }
             _ => Attempt::Retry(retry_after.unwrap_or(Duration::ZERO)),
         }
     }

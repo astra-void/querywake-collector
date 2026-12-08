@@ -51,6 +51,9 @@ enum Command {
         count: Option<u64>,
     },
     /// Connect once, discover capabilities and print them as JSON.
+    ///
+    /// Exit status: 0 ready, 1 could not connect or check (the log names the
+    /// category), 3 connected but `"diagnostics"` is not empty.
     Probe {
         #[arg(long, short)]
         config: PathBuf,
@@ -192,6 +195,10 @@ fn main() -> ExitCode {
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(e) if e.is::<ProbeDiagnostics>() => {
+            tracing::warn!("{e}");
+            ExitCode::from(PROBE_DIAGNOSTICS_EXIT)
+        }
         Err(e) => {
             if let Some(pg) = e.downcast_ref::<querywake_postgres::PgError>() {
                 report_postgres_failure(pg);
@@ -205,6 +212,21 @@ fn main() -> ExitCode {
 
 type AnyError = Box<dyn std::error::Error + Send + Sync>;
 
+/// `probe` connected, but the setup cannot collect as configured. Distinct from
+/// 1 (could not connect or check) and 2 (command-line usage).
+const PROBE_DIAGNOSTICS_EXIT: u8 = 3;
+
+#[derive(Debug)]
+struct ProbeDiagnostics(usize);
+
+impl std::fmt::Display for ProbeDiagnostics {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "probe found {} diagnostic(s); fix each \"diagnostics\" entry in the output, then rerun probe", self.0)
+    }
+}
+
+impl std::error::Error for ProbeDiagnostics {}
+
 fn report_postgres_failure(error: &querywake_postgres::PgError) {
     use querywake_postgres::PgError;
     let (category, next_action) = match error {
@@ -217,6 +239,9 @@ fn report_postgres_failure(error: &querywake_postgres::PgError) {
         }
         PgError::Database { sqlstate } if sqlstate == "53300" => {
             ("postgres_capacity", "Check available provider connections and reduce concurrent collectors before retrying.")
+        }
+        PgError::Tls(m) if m == querywake_postgres::ROOT_CERT_UNREADABLE => {
+            ("postgres_tls", "Check that tls_root_cert names a PEM file the collector's user can read.")
         }
         PgError::Tls(_) => ("postgres_tls", "Check the endpoint hostname and CA from this host. Keep certificate verification enabled."),
         PgError::Config(_) => ("postgres_configuration", "Check the configured PostgreSQL secret source and connection options."),
@@ -483,9 +508,29 @@ async fn probe(config_path: &std::path::Path) -> Result<(), AnyError> {
     let epoch = querywake_postgres::sources::read_epoch(&mut conn, &caps).await?;
     drop(conn);
     client.close().await;
+    let diagnostics = probe_diagnostics(&caps.report);
+    let out = serde_json::json!({
+        "capabilities": caps.report,
+        "diagnostics": diagnostics,
+        "statement_window_metrics": querywake_protocol::statement_metrics::WINDOW_METRICS,
+        "engine_capabilities": querywake_protocol::engine::postgres_capabilities(&caps.report),
+        "postmaster_start_time": epoch.postmaster_start.to_string(),
+        "system_identifier_available": epoch.system_identifier.is_some(),
+        "pgss_dealloc": epoch.pgss_dealloc,
+    });
+    println!("{}", serde_json::to_string_pretty(&out)?);
+    if diagnostics.is_empty() { Ok(()) } else { Err(ProbeDiagnostics(diagnostics.len()).into()) }
+}
+
+/// Everything probe can see that would stop collection working as configured.
+fn probe_diagnostics(report: &querywake_protocol::capability::CapabilityReport) -> Vec<serde_json::Value> {
     use querywake_protocol::capability::ExtensionState;
+    use querywake_protocol::postgres_version::{MajorSupport, OLDEST_SUPPORTED_MAJOR, support};
     let mut diagnostics = Vec::new();
-    let statement_diagnostic = match caps.report.pg_stat_statements {
+    if support(report.server_version_num) == MajorSupport::Unsupported {
+        diagnostics.push(serde_json::json!({"category": "unsupported_postgres_version", "evidence": "server_version_num", "next_action": format!("Upgrade to PostgreSQL {OLDEST_SUPPORTED_MAJOR} or later; statement collection does not work on older majors.")}));
+    }
+    let statement_diagnostic = match report.pg_stat_statements {
         ExtensionState::NotInstalled => {
             Some(("extension_missing", "Ask an administrator to create pg_stat_statements in the monitored database."))
         }
@@ -501,20 +546,10 @@ async fn probe(config_path: &std::path::Path) -> Result<(), AnyError> {
     if let Some((category, next_action)) = statement_diagnostic {
         diagnostics.push(serde_json::json!({"category": category, "evidence": "pg_stat_statements", "next_action": next_action}));
     }
-    if caps.report.role.is_superuser || !caps.report.role.pg_read_all_stats {
+    if report.role.is_superuser || !report.role.pg_read_all_stats {
         diagnostics.push(serde_json::json!({"category": "monitoring_role", "evidence": "role privileges", "next_action": "Use a dedicated non-superuser monitoring role with the provider's documented statistics grant."}));
     }
-    let out = serde_json::json!({
-        "capabilities": caps.report,
-        "diagnostics": diagnostics,
-        "statement_window_metrics": querywake_protocol::statement_metrics::WINDOW_METRICS,
-        "engine_capabilities": querywake_protocol::engine::postgres_capabilities(&caps.report),
-        "postmaster_start_time": epoch.postmaster_start.to_string(),
-        "system_identifier_available": epoch.system_identifier.is_some(),
-        "pgss_dealloc": epoch.pgss_dealloc,
-    });
-    println!("{}", serde_json::to_string_pretty(&out)?);
-    Ok(())
+    diagnostics
 }
 
 fn read_batches(paths: &[PathBuf]) -> Result<(Vec<querywake_protocol::Batch>, usize), AnyError> {
@@ -551,6 +586,7 @@ fn validate(paths: &[PathBuf]) -> Result<(), AnyError> {
 
 #[cfg(test)]
 mod tests {
+    use querywake_protocol::capability::{CapabilityReport, ExtensionState, RolePrivileges};
     use std::time::{Duration, Instant};
 
     #[tokio::test]
@@ -561,5 +597,55 @@ mod tests {
         super::wall_clock_deadline(Duration::from_millis(300)).await;
         let e = t.elapsed();
         assert!(e >= Duration::from_millis(290) && e < Duration::from_secs(2), "{e:?}");
+    }
+
+    fn report(server_version_num: u32, pgss: ExtensionState, pg_read_all_stats: bool) -> CapabilityReport {
+        CapabilityReport {
+            collection: None,
+            server_version_num,
+            server_version: String::new(),
+            in_recovery: false,
+            role: RolePrivileges {
+                is_superuser: false,
+                pg_monitor: pg_read_all_stats,
+                pg_read_all_stats,
+                pg_read_all_settings: pg_read_all_stats,
+                pg_stat_scan_tables: pg_read_all_stats,
+                session_read_only: true,
+            },
+            pg_stat_statements: pgss,
+            settings: Vec::new(),
+            sources: Vec::new(),
+            fingerprint: String::new(),
+        }
+    }
+
+    fn categories(r: &CapabilityReport) -> Vec<String> {
+        super::probe_diagnostics(r).iter().filter_map(|d| d["category"].as_str().map(str::to_string)).collect()
+    }
+
+    #[test]
+    fn probe_flags_what_stops_collection() {
+        let ready = || ExtensionState::Ready { version: "1.11".into() };
+        assert!(categories(&report(170_004, ready(), true)).is_empty(), "a supported setup has no diagnostics");
+        assert!(categories(&report(140_000, ready(), true)).is_empty(), "14 is the oldest supported major");
+        assert_eq!(categories(&report(130_023, ready(), true)), ["unsupported_postgres_version"]);
+        assert_eq!(categories(&report(170_004, ExtensionState::NotInstalled, true)), ["extension_missing"]);
+        assert_eq!(
+            categories(&report(170_004, ExtensionState::InstalledNotLoaded { version: "1.11".into() }, true)),
+            ["extension_not_loaded"]
+        );
+        assert_eq!(categories(&report(170_004, ready(), false)), ["monitoring_role"]);
+        let mut superuser = report(170_004, ready(), true);
+        superuser.role.is_superuser = true;
+        assert_eq!(categories(&superuser), ["monitoring_role"]);
+    }
+
+    #[test]
+    fn probe_diagnostics_have_their_own_exit_status() {
+        let e: super::AnyError = super::ProbeDiagnostics(2).into();
+        assert!(e.is::<super::ProbeDiagnostics>());
+        // Documented in `probe --help` and the public README; 1 and 2 are taken (failure, clap usage).
+        assert_eq!(super::PROBE_DIAGNOSTICS_EXIT, 3);
     }
 }

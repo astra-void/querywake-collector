@@ -26,6 +26,8 @@ pub struct PgClient {
     endpoint: String,
     opened: Arc<AtomicU64>,
     peak_size: Arc<AtomicU32>,
+    /// The CA file sqlx reads on each new session, when certificates are verified.
+    root_cert: Option<std::path::PathBuf>,
 }
 
 impl PgClient {
@@ -51,11 +53,20 @@ impl PgClient {
             .max_lifetime(Some(Duration::from_secs(1800)))
             .test_before_acquire(true)
             .connect_lazy_with(options);
-        Ok(PgClient { pool, endpoint: config.redacted_endpoint(), opened, peak_size: Arc::new(AtomicU32::new(0)) })
+        let verifies = matches!(config.effective_tls_mode(), crate::config::TlsMode::VerifyCa | crate::config::TlsMode::VerifyFull);
+        let root_cert = config.tls_root_cert.clone().filter(|_| verifies && config.tls_root_pem.is_none());
+        Ok(PgClient { pool, endpoint: config.redacted_endpoint(), opened, peak_size: Arc::new(AtomicU32::new(0)), root_cert })
     }
 
     pub async fn acquire(&self) -> Result<PoolConnection<Postgres>, PgError> {
-        let conn = self.pool.acquire().await.map_err(PgError::from)?;
+        let conn = self.pool.acquire().await.map_err(|e| {
+            // sqlx reads the CA file mid-connect and reports a failed read as I/O,
+            // which would read as a network problem.
+            if self.root_cert.as_ref().is_some_and(|p| std::fs::File::open(p).is_err()) {
+                return PgError::Tls(crate::error::ROOT_CERT_UNREADABLE.into());
+            }
+            PgError::from(e)
+        })?;
         self.peak_size.fetch_max(self.pool.size(), Ordering::Relaxed);
         Ok(conn)
     }
@@ -82,5 +93,34 @@ impl PgClient {
 
     pub async fn close(&self) {
         self.pool.close().await;
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::config::{SecretUrl, TlsMode};
+
+    async fn acquire_error(mode: TlsMode, root_cert: &str) -> PgError {
+        let mut c = ConnectionConfig::new(SecretUrl::new("postgres://monitor:pw@127.0.0.1:1/app".into()));
+        c.tls_mode = Some(mode);
+        c.tls_root_cert = Some(root_cert.into());
+        c.connect_timeout = Duration::from_secs(2);
+        let client = PgClient::new(&c).unwrap();
+        client.acquire().await.err().unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_ca_file_is_a_tls_failure_not_connectivity() {
+        let missing = "/nonexistent/querywake-test-ca.pem";
+        assert!(matches!(acquire_error(TlsMode::VerifyFull, missing).await, PgError::Tls(m) if m == crate::error::ROOT_CERT_UNREADABLE));
+        assert!(matches!(acquire_error(TlsMode::VerifyCa, missing).await, PgError::Tls(_)));
+        // Modes that never read the file keep their own error.
+        assert!(!matches!(acquire_error(TlsMode::Require, missing).await, PgError::Tls(_)));
+        assert!(!matches!(acquire_error(TlsMode::Disable, missing).await, PgError::Tls(_)));
+        // A readable file leaves the real cause (here a refused port) alone.
+        let ca = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        assert!(!matches!(acquire_error(TlsMode::VerifyFull, ca).await, PgError::Tls(_)));
     }
 }

@@ -16,5 +16,5 @@ pub mod sources;
 pub use capabilities::{Capabilities, discover};
 pub use client::PgClient;
 pub use config::{ConnectionConfig, SecretUrl, TlsMode};
-pub use error::PgError;
+pub use error::{PgError, ROOT_CERT_UNREADABLE};
 pub use sqlx::postgres::PgConnection;

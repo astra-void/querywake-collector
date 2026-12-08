@@ -1269,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "querywake-collector"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "flate2",
@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "querywake-normalization"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "querywake-protocol",
@@ -1313,7 +1313,7 @@ dependencies = [
 
 [[package]]
 name = "querywake-plans"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "querywake-normalization",
@@ -1325,7 +1325,7 @@ dependencies = [
 
 [[package]]
 name = "querywake-postgres"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "log",
  "proptest",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "querywake-protocol"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "serde",

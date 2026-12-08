@@ -69,6 +69,16 @@ querywake collect -c collector.toml
 querywake validate telemetry.ndjson
 ```
 
+`querywake probe` connects once, checks PostgreSQL and prints JSON. Its exit
+status says whether collection can work as configured:
+
+| Exit | Meaning |
+|---|---|
+| 0 | Ready: `"diagnostics"` is empty. |
+| 1 | Could not connect or check. The last log line names the category, for example `postgres_authentication`, `postgres_tls` (including an unreadable `tls_root_cert` file) or `postgres_connectivity`. |
+| 2 | Command-line usage error. |
+| 3 | Connected, but `"diagnostics"` lists problems to fix: `unsupported_postgres_version` (PostgreSQL older than 14), `extension_missing`, `extension_not_loaded`, `extension_unverified` or `monitoring_role`. |
+
 Use `querywake plan capture --help` and `querywake logs --help` for opt-in
 passive collection from PostgreSQL JSON logs.
 

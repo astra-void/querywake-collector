@@ -2,6 +2,9 @@
 
 use querywake_protocol::ErrorClass;
 
+/// [`PgError::Tls`] detail when the configured `tls_root_cert` file cannot be read.
+pub const ROOT_CERT_UNREADABLE: &str = "tls_root_cert file cannot be read";
+
 /// Errors from the PostgreSQL layer.
 ///
 /// Keep server messages out of this type, including Debug formatting:

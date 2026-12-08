@@ -5,8 +5,8 @@ pub mod forward;
 mod project;
 mod provenance;
 
-use crate::{cloud, config::Config, plan_capture};
 use crate::qw_provenance::HorizonProbe;
+use crate::{cloud, config::Config, plan_capture};
 use querywake_postgres::{PgClient, sources::EpochRead};
 use querywake_protocol::observability::{LogSignal, MEDIA_TYPE, NativeLogFormat};
 use serde::{Deserialize, Serialize};

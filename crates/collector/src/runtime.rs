@@ -26,7 +26,7 @@ use querywake_postgres::{Capabilities, PgClient, discover};
 use querywake_protocol::capability::FieldAvailability;
 use querywake_protocol::{Batch, Category, CollectorIdentity, DataQuality, PROTOCOL_VERSION, Payload, QualityFlag, SourceIdentity};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use time::OffsetDateTime;
 use tokio::sync::{Notify, Semaphore, watch};
@@ -40,6 +40,8 @@ pub struct CategoryStats {
     pub skipped: AtomicU64,
     pub deadline_exceeded: AtomicU64,
     pub last_duration_us: AtomicU64,
+    /// Unix seconds of the last successful collection (0 = none yet).
+    pub last_ok_unix: AtomicI64,
     /// Current interval multiplier (1 = configured cadence).
     pub stretch: AtomicU64,
 }
@@ -452,6 +454,7 @@ pub async fn run_category(shared: Arc<Shared>, category: Category, cancel: Cance
         match outcome {
             Ok(Ok(Collected { epoch, payload, mut quality, mut availability })) => {
                 stats.ok.fetch_add(1, Ordering::Relaxed);
+                stats.last_ok_unix.store(OffsetDateTime::now_utc().unix_timestamp(), Ordering::Relaxed);
                 if pending_missed > 0 {
                     quality.push(QualityFlag::MissedCycles { count: pending_missed });
                     pending_missed = 0;

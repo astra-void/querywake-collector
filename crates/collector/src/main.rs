@@ -1,6 +1,6 @@
 //! `querywake` — PostgreSQL performance telemetry collector.
 
-use querywake_collector::{availability_gate, config, export, runtime};
+use querywake_collector::{availability_gate, config, export, runtime, status};
 
 use clap::{Parser, Subcommand};
 use config::Config;
@@ -55,6 +55,15 @@ enum Command {
     /// Exit status: 0 ready, 1 could not connect or check (the log names the
     /// category), 3 connected but `"diagnostics"` is not empty.
     Probe {
+        #[arg(long, short)]
+        config: PathBuf,
+    },
+    /// Show the running collector's local status as JSON (no credentials,
+    /// names or query text; safe to share with support).
+    ///
+    /// Exit status: 0 healthy, 1 no status (not started with this config, or
+    /// no `[cloud]` section), 3 `"problems"` is not empty.
+    Status {
         #[arg(long, short)]
         config: PathBuf,
     },
@@ -179,6 +188,7 @@ fn main() -> ExitCode {
                 collect(&config, duration_secs, active_lease_file.as_deref()).await
             }
             Command::Probe { config } => probe(&config).await,
+            Command::Status { config } => show_status(&config),
             #[cfg(unix)]
             Command::Host { config, inspect, count } => host(&config, inspect, count).await,
             Command::Plan { action } => plan(action).await,
@@ -195,7 +205,7 @@ fn main() -> ExitCode {
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) if e.is::<ProbeDiagnostics>() => {
+        Err(e) if e.is::<ProbeDiagnostics>() || e.is::<StatusProblems>() => {
             tracing::warn!("{e}");
             ExitCode::from(PROBE_DIAGNOSTICS_EXIT)
         }
@@ -211,6 +221,83 @@ fn main() -> ExitCode {
 }
 
 type AnyError = Box<dyn std::error::Error + Send + Sync>;
+
+/// `status` read a status file that lists problems (exit 3, like probe).
+#[derive(Debug)]
+struct StatusProblems(usize);
+
+impl std::fmt::Display for StatusProblems {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "status lists {} problem(s); see \"problems\" in the output", self.0)
+    }
+}
+
+impl std::error::Error for StatusProblems {}
+
+fn show_status(config_path: &std::path::Path) -> Result<(), AnyError> {
+    let cfg = Config::load(config_path)?;
+    let Some(cc) = &cfg.cloud else {
+        return Err("status needs a [cloud] section: the status file is kept in cloud.spool_dir".into());
+    };
+    let s = status::read(&cc.spool_dir).map_err(|e| {
+        format!("no readable status in cloud.spool_dir ({e}); start collect with this config, and run status as the collector's user")
+    })?;
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    let problems = status::problems(&s, now);
+    let mut out = serde_json::to_value(&s)?;
+    if let Some(o) = out.as_object_mut() {
+        o.insert("checked_at".into(), now.into());
+        o.insert("problems".into(), problems.clone().into());
+    }
+    println!("{}", serde_json::to_string_pretty(&out)?);
+    if problems.is_empty() { Ok(()) } else { Err(StatusProblems(problems.len()).into()) }
+}
+
+/// Fills the live fields of `s` from the running collector.
+fn status_snapshot(s: &mut status::Status, shared: &runtime::Shared, spool: &querywake_collector::cloud::Spool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    s.written_at = time::OffsetDateTime::now_utc().unix_timestamp();
+    s.postgres_connected = shared.is_connected();
+    s.open_connections = u64::from(shared.client.open_connections());
+    s.last_collection_at = shared.stats.iter().map(|(_, st)| st.last_ok_unix.load(Relaxed)).max().filter(|t| *t > 0);
+    s.deadline_exceeded = shared.stats.iter().map(|(_, st)| st.deadline_exceeded.load(Relaxed)).fold(0, u64::saturating_add);
+    s.backpressure_dropped_batches = shared.exporter.stats.dropped_backpressure.load(Relaxed);
+    status_spool(s, spool);
+}
+
+fn status_spool(s: &mut status::Status, spool: &querywake_collector::cloud::Spool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let c = &spool.stats;
+    s.last_accepted_at = Some(c.last_accepted_unix.load(Relaxed)).filter(|t| *t > 0);
+    s.backlog_segments = spool.pending_segments() as u64;
+    s.backlog_bytes = c.spool_bytes.load(Relaxed);
+    s.upload_consecutive_failures = c.consecutive_failures.load(Relaxed);
+    s.last_upload_error = c.last_error().map(str::to_string);
+    s.next_upload_at = Some(c.next_attempt_unix.load(Relaxed)).filter(|t| *t > 0);
+    s.accepted_batches = c.accepted.load(Relaxed);
+    s.overflow_dropped_batches = c.spool_overflow_batches.load(Relaxed);
+    s.dead_lettered_batches = c.dead_lettered_batches.load(Relaxed);
+    (s.rss_bytes, s.peak_rss_bytes) = status::rss();
+}
+
+async fn status_loop(
+    shared: Arc<runtime::Shared>,
+    spool: Arc<querywake_collector::cloud::Spool>,
+    mut s: status::Status,
+    cancel: CancellationToken,
+) {
+    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(status::EVERY_S.unsigned_abs()));
+    loop {
+        tokio::select! {
+            () = cancel.cancelled() => return,
+            _ = ticker.tick() => {}
+        }
+        status_snapshot(&mut s, &shared, &spool);
+        if let Err(e) = status::write(spool.dir(), &s) {
+            tracing::warn!(error = %e, "could not write status.json in the spool directory");
+        }
+    }
+}
 
 /// `probe` connected, but the setup cannot collect as configured. Distinct from
 /// 1 (could not connect or check) and 2 (command-line usage).
@@ -340,6 +427,13 @@ async fn collect_window(
     {
         return Ok(());
     }
+    for f in cfg.loose_secret_files() {
+        tracing::warn!(
+            category = "credential_file_permissions",
+            file = %f.display(),
+            "a secret file is readable by other users; make it mode 0600, owned by the collector user"
+        );
+    }
     let conn_cfg = cfg.connection()?;
     let client = querywake_postgres::PgClient::new(&conn_cfg)?;
     // Outputs: local NDJSON and/or the cloud spool + uploader.
@@ -372,6 +466,20 @@ async fn collect_window(
     let shared = runtime::Shared::new(cfg, client.clone(), identity, exporter);
     let cancel = CancellationToken::new();
     let mut tasks = tokio::task::JoinSet::new();
+    let mut last_status = None;
+    if let Some((cc, spool, _)) = &cloud {
+        let s = status::Status {
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            protocol: format!("{}.{}", querywake_protocol::PROTOCOL_VERSION.major, querywake_protocol::PROTOCOL_VERSION.minor),
+            pid: std::process::id(),
+            running: true,
+            started_at: time::OffsetDateTime::now_utc().unix_timestamp(),
+            max_spool_bytes: cc.max_spool_bytes,
+            ..status::Status::default()
+        };
+        last_status = Some(s.clone());
+        tasks.spawn(status_loop(Arc::clone(&shared), Arc::clone(spool), s, cancel.clone()));
+    }
     tasks.spawn(runtime::supervise(Arc::clone(&shared), cancel.clone()));
     tasks.spawn(runtime::health_log(Arc::clone(&shared), std::time::Duration::from_secs(60), cancel.clone()));
     for c in Category::ALL {
@@ -436,6 +544,14 @@ async fn collect_window(
     }
     if let Some((cc, spool, http)) = &cloud {
         querywake_collector::cloud::drain(cc, spool, http, shutdown_timeout).await;
+        // Final status: keep the last live fields, refresh the spool, mark stopped.
+        let mut s = status::read(spool.dir()).ok().or(last_status).unwrap_or_default();
+        status_spool(&mut s, spool);
+        s.running = false;
+        s.written_at = time::OffsetDateTime::now_utc().unix_timestamp();
+        if let Err(e) = status::write(spool.dir(), &s) {
+            tracing::warn!(error = %e, "could not write status.json in the spool directory");
+        }
     }
     use std::sync::atomic::Ordering::Relaxed;
     if cloud.is_some() {

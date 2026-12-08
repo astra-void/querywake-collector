@@ -79,6 +79,25 @@ status says whether collection can work as configured:
 | 2 | Command-line usage error. |
 | 3 | Connected, but `"diagnostics"` lists problems to fix: `unsupported_postgres_version` (PostgreSQL older than 14), `extension_missing`, `extension_not_loaded`, `extension_unverified` or `monitoring_role`. |
 
+With a `[cloud]` section, a running `collect` rewrites `status.json` in
+`cloud.spool_dir` every 30 seconds. `querywake status -c collector.toml`
+prints it as JSON. Run it as the collector's user. The output holds no connection string, token,
+endpoint, host, database or collector name and no query text, so it can be
+sent to support. It shows the last collection, the last accepted batch, the
+backlog, the last upload error and, while the uploader waits out a backoff
+(up to `cloud.max_backoff`, 300 s by default) or a credential pause,
+`next_upload_at`.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Healthy: `"problems"` is empty. |
+| 1 | No readable status: the collector was not started with this configuration, or it has no `[cloud]` section. |
+| 3 | `"problems"` lists `collector_not_running`, `postgres_disconnected`, `no_recent_collection`, `upload_failing`, `telemetry_dropped` or `spool_nearly_full`. |
+
+`collect` also logs a `credential_file_permissions` warning when the database
+URL file or token file is readable by other users. Make those files mode 0600,
+owned by the collector's user.
+
 Use `querywake plan capture --help` and `querywake logs --help` for opt-in
 passive collection from PostgreSQL JSON logs.
 

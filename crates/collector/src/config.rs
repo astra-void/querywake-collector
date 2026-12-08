@@ -307,12 +307,29 @@ impl Config {
         Ok(c)
     }
 
+    /// Secret files (database URL, cloud token) that group or other users can
+    /// read. The collector still starts: this is a warning, not a refusal.
+    pub fn loose_secret_files(&self) -> Vec<&std::path::Path> {
+        let files = self.target.url_file.iter().chain(self.cloud.iter().filter_map(|c| c.token_file.as_ref()));
+        files.map(|p| p.as_path()).filter(|p| loose(p)).collect()
+    }
+
     /// Deadline for a category: explicit, or the interval, capped so that a
     /// collection never outlives its own schedule.
     pub fn deadline(&self, c: Category) -> Duration {
         let s = self.sampling.schedule(c);
         s.deadline.map_or(s.interval.0, |d| d.0.min(s.interval.0))
     }
+}
+
+#[cfg(unix)]
+fn loose(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o077 != 0)
+}
+#[cfg(not(unix))]
+fn loose(_: &std::path::Path) -> bool {
+    false
 }
 
 fn yes() -> bool {
@@ -497,5 +514,30 @@ mod tests {
         assert_eq!(parse_duration("2m"), Some(Duration::from_secs(120)));
         assert_eq!(parse_duration("10"), None);
         assert_eq!(parse_duration("x5s"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn readable_secret_files_are_flagged() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("qw-secret-mode-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (url, token) = (d.join("url"), d.join("token"));
+        for f in [&url, &token] {
+            std::fs::write(f, "x").unwrap();
+            std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let c = Config::parse(&format!(
+            "collector_id = 'c'\n[target]\nname = 't'\nurl_file = '{}'\n[cloud]\nendpoint = 'https://ingest.querywake.dev/v1/telemetry'\ntoken_file = '{}'\nspool_dir = '{}'\n",
+            url.display(),
+            token.display(),
+            d.display()
+        ))
+        .unwrap();
+        assert!(c.loose_secret_files().is_empty());
+        std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(c.loose_secret_files(), [token.as_path()]);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

@@ -33,7 +33,7 @@ use querywake_protocol::PROTOCOL_VERSION;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
@@ -186,6 +186,27 @@ pub struct CloudStats {
     pub dead_lettered_batches: AtomicU64,
     pub dead_letter_evicted_batches: AtomicU64,
     pub auth_failures: AtomicU64,
+    /// Unix seconds of the last committed upload (0 = none yet).
+    pub last_accepted_unix: AtomicI64,
+    pub consecutive_failures: AtomicU64,
+    /// Unix seconds of the next upload attempt while the uploader waits out
+    /// a backoff or pause (0 = not waiting). Shown by `querywake status` so
+    /// a quiet uploader after an outage is explained, not mistaken for a hang.
+    pub next_attempt_unix: AtomicI64,
+    /// Category of the last failed upload; empty after a success.
+    pub last_error: Mutex<&'static str>,
+}
+
+impl CloudStats {
+    fn note_error(&self, category: &'static str) {
+        if let Ok(mut e) = self.last_error.lock() {
+            *e = category;
+        }
+    }
+
+    pub fn last_error(&self) -> Option<&'static str> {
+        self.last_error.lock().ok().map(|e| *e).filter(|e| !e.is_empty())
+    }
 }
 
 #[derive(Debug, Default)]
@@ -275,6 +296,10 @@ impl Spool {
             notify: Notify::new(),
             stats,
         })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     pub fn pending_segments(&self) -> usize {
@@ -702,9 +727,11 @@ pub async fn upload_loop(cfg: CloudConfig, spool: Arc<Spool>, client: reqwest::C
         let wait = match upload_one(&cfg, &spool, &client, seq).await {
             Attempt::Done => {
                 failures = 0;
+                spool.stats.consecutive_failures.store(0, Relaxed);
                 Duration::ZERO
             }
             Attempt::DeadLetter(code) => {
+                spool.stats.note_error(code);
                 tracing::error!(code, batches = lines, "segment permanently rejected by the server; moved to spool/rejected (counted)");
                 spool.dead_letter(seq, lines);
                 Duration::ZERO
@@ -712,11 +739,13 @@ pub async fn upload_loop(cfg: CloudConfig, spool: Arc<Spool>, client: reqwest::C
             Attempt::Retry(after) => {
                 failures = failures.saturating_add(1);
                 spool.stats.uploads_failed.fetch_add(1, Relaxed);
+                spool.stats.consecutive_failures.fetch_add(1, Relaxed);
                 let exp = Duration::from_secs(1u64 << failures.min(9)).min(cfg.max_backoff.0);
                 after.max(jitter(exp))
             }
             Attempt::Paused(after) => {
                 spool.stats.uploads_failed.fetch_add(1, Relaxed);
+                spool.stats.consecutive_failures.fetch_add(1, Relaxed);
                 if last_auth_log.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
                     tracing::error!(
                         spooled_segments = spool.pending_segments(),
@@ -728,10 +757,13 @@ pub async fn upload_loop(cfg: CloudConfig, spool: Arc<Spool>, client: reqwest::C
             }
         };
         if !wait.is_zero() {
+            let secs = i64::try_from(wait.as_secs()).unwrap_or(i64::MAX).saturating_add(1);
+            spool.stats.next_attempt_unix.store(time::OffsetDateTime::now_utc().unix_timestamp().saturating_add(secs), Relaxed);
             tokio::select! {
                 () = cancel.cancelled() => return,
                 () = tokio::time::sleep(wait) => {}
             }
+            spool.stats.next_attempt_unix.store(0, Relaxed);
         }
     }
 }
@@ -757,6 +789,7 @@ pub async fn drain(cfg: &CloudConfig, spool: &Spool, client: &reqwest::Client, d
 
 async fn upload_one(cfg: &CloudConfig, spool: &Spool, client: &reqwest::Client, seq: u64) -> Attempt {
     let Some(token) = cfg.token() else {
+        spool.stats.note_error("upload_token_unreadable");
         return Attempt::Paused(Duration::from_secs(60));
     };
     let path = spool.dir.join(seg_name(seq));
@@ -797,6 +830,7 @@ async fn upload_one(cfg: &CloudConfig, spool: &Spool, client: &reqwest::Client, 
             // Connection/TLS errors: never log the URL's userinfo or the token.
             let reason = send_error_reason(&e);
             tracing::warn!(timeout = e.is_timeout(), connect = e.is_connect(), reason, "upload failed; will retry");
+            spool.stats.note_error("upload_network");
             return Attempt::Retry(Duration::ZERO);
         }
     };
@@ -820,6 +854,8 @@ async fn upload_one(cfg: &CloudConfig, spool: &Spool, client: &reqwest::Client, 
                 s.duplicates.fetch_add(a.outcome.duplicates, Relaxed);
                 s.conflicts.fetch_add(a.outcome.conflicts, Relaxed);
                 s.rejected.fetch_add(a.outcome.rejected, Relaxed);
+                s.last_accepted_unix.store(time::OffsetDateTime::now_utc().unix_timestamp(), Relaxed);
+                s.note_error("");
                 if a.outcome.rejected > 0 || a.outcome.conflicts > 0 {
                     tracing::warn!(
                         rejected = a.outcome.rejected,
@@ -831,13 +867,17 @@ async fn upload_one(cfg: &CloudConfig, spool: &Spool, client: &reqwest::Client, 
                 Attempt::Done
             }
             // A 2xx we cannot interpret is not proof of commit: keep and retry.
-            _ => Attempt::Retry(Duration::from_secs(30)),
+            _ => {
+                spool.stats.note_error("upload_unrecognized_response");
+                Attempt::Retry(Duration::from_secs(30))
+            }
         }
     } else {
         let code = serde_json::from_slice::<ErrBody>(&bytes).map(|e| e.error.code).unwrap_or_default();
         match status.as_u16() {
             401 => {
                 spool.stats.auth_failures.fetch_add(1, Relaxed);
+                spool.stats.note_error("upload_authentication");
                 tracing::warn!(
                     category = "upload_authentication",
                     http_status = 401,
@@ -853,6 +893,7 @@ async fn upload_one(cfg: &CloudConfig, spool: &Spool, client: &reqwest::Client, 
                     ("upload_forbidden", "Check the database is active and the collector and signal are enrolled in the console.")
                 };
                 tracing::warn!(category, next_action, http_status = 403, "upload refused; spool retained");
+                spool.stats.note_error(category);
                 Attempt::Paused(Duration::from_secs(900))
             }
             400 | 413 | 415 | 422 => Attempt::DeadLetter(match code.as_str() {
@@ -870,9 +911,13 @@ async fn upload_one(cfg: &CloudConfig, spool: &Spool, client: &reqwest::Client, 
                     retry_after_seconds = wait.as_secs(),
                     "spool retained; let the collector retry and check service status if this persists"
                 );
+                spool.stats.note_error(category);
                 Attempt::Retry(wait)
             }
-            _ => Attempt::Retry(retry_after.unwrap_or(Duration::ZERO)),
+            _ => {
+                spool.stats.note_error("upload_unexpected_status");
+                Attempt::Retry(retry_after.unwrap_or(Duration::ZERO))
+            }
         }
     }
 }
@@ -965,8 +1010,12 @@ mod tests {
         let pport = plain.local_addr().unwrap().port();
         std::thread::spawn(move || {
             if let Ok((mut s, _)) = plain.accept() {
-                use std::io::Write;
+                use std::io::{Read, Write};
+                // Read the ClientHello first: closing with unread input makes
+                // Windows send a reset instead of this non-TLS answer.
+                let _ = s.read(&mut [0u8; 4096]);
                 let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+                let _ = s.shutdown(std::net::Shutdown::Write);
             }
         });
         let client = http_client(&tls_cfg(&dir, pport, None)).unwrap();
@@ -1047,6 +1096,34 @@ mod tests {
         assert_eq!(spool.stats.spool_corrupt_lines.load(Relaxed), 1);
         assert_eq!(std::fs::read(d.join(seg_name(7))).unwrap(), b"{\"a\":1}\n{\"a\":2}\n");
         assert_eq!(spool.take_seq(), 8, "sequence continues after recovery");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn waiting_uploader_reports_its_next_attempt() {
+        let d = tmp("next-attempt");
+        let c = cfg(&d, 1 << 20, 4096);
+        let spool = Arc::new(Spool::open(&c, Arc::new(CloudStats::default())).unwrap());
+        let mut w = SegmentWriter::new(Arc::clone(&spool), Duration::from_secs(60));
+        w.append("{\"a\":1}").await;
+        w.close().await;
+        assert_eq!(spool.stats.next_attempt_unix.load(Relaxed), 0);
+        // No readable token: the uploader pauses instead of uploading.
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(upload_loop(c.clone(), Arc::clone(&spool), http_client(&c).unwrap(), cancel.clone()));
+        let before = time::OffsetDateTime::now_utc().unix_timestamp();
+        let mut next = 0;
+        for _ in 0..100 {
+            next = spool.stats.next_attempt_unix.load(Relaxed);
+            if next > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(next >= before + 59, "a 60 s pause is reported as the next attempt, got {next} at {before}");
+        assert_eq!(spool.pending_segments(), 1, "nothing is lost while waiting");
+        cancel.cancel();
+        task.await.unwrap();
         let _ = std::fs::remove_dir_all(&d);
     }
 

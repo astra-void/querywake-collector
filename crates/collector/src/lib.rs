@@ -16,3 +16,4 @@ pub mod plan_capture;
 pub mod qw_provenance;
 pub mod runtime;
 pub mod schedule_state;
+pub mod status;
